@@ -2,6 +2,7 @@
 
 from mideacloud.cloud import MideaCloud
 from mideacloud.models import MideaCloudAppliance
+from mideacloud.profiles import get_profile
 
 from .ac import (
     MAX_TARGET_TEMPERATURE,
@@ -27,6 +28,8 @@ def get_cloud_device(
     """Return the device for a cloud appliance, or None if its type is unsupported."""
     if device_class := _DEVICE_TYPES.get(appliance.appliance_type):
         return device_class(cloud, appliance)
+    if profile := get_profile(appliance):
+        return MideaCloudDevice(cloud, appliance, profile)
     return None
 
 

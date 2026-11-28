@@ -3,6 +3,8 @@
 from enum import IntEnum, StrEnum
 from typing import Any
 
+from mideacloud.profiles.model import DeviceProfile
+
 from .base import MideaCloudDevice, as_bool, as_float, values_match
 
 MIN_TARGET_TEMPERATURE = 17.0
@@ -82,12 +84,14 @@ _SWING_MODES: dict[ACSwingMode, dict[str, Any]] = {
 class MideaCloudACDevice(MideaCloudDevice):
     """Air conditioner read and controlled through the cloud."""
 
-    queries = (
-        {},
-        {"query_type": "run_status"},
-        {"query_type": "indoor_humidity"},
-        {"query_type": "indoor_temperature"},
-        {"query_type": "group_data_four"},
+    default_profile = DeviceProfile(
+        queries=(
+            {},
+            {"query_type": "run_status"},
+            {"query_type": "indoor_humidity"},
+            {"query_type": "indoor_temperature"},
+            {"query_type": "group_data_four"},
+        ),
     )
 
     def _matches(self, fields: dict[str, Any]) -> bool:
