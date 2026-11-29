@@ -171,6 +171,7 @@ class DeviceProfile:
     def known_attributes(self) -> frozenset[str]:
         """Return the attributes control may write before the appliance reports."""
         keys = set(self.centralized)
+        keys.update(calculation.output for calculation in self.calculate_set)
         fields: tuple[Field, ...] = (
             *self.sensors,
             *self.binary_sensors,

@@ -1,5 +1,6 @@
 """Midea cloud device base."""
 
+import copy
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -100,12 +101,13 @@ def _deep_update(target: dict[str, Any], source: Mapping[str, Any]) -> None:
         if isinstance(value, Mapping) and isinstance(current, dict):
             _deep_update(current, value)
         else:
-            target[key] = value
+            target[key] = copy.deepcopy(value)
 
 
 _MISSING = object()
 _INVALID_SENSOR_VALUES = frozenset({"invalid", "none", "null", ""})
 _BINARY_ON_VALUES = (1, "1", "on", "true", "yes")
+_UNKNOWN_VALUES = frozenset({"invalid", "unknown"})
 _YES_NO = frozenset({"yes", "no"})
 _ON_OFF = frozenset({"on", "off"})
 _FAHRENHEIT = 1
@@ -273,6 +275,8 @@ class MideaCloudDevice:
         choices = rationale or self.profile.rationale
         if value in choices:
             return bool(choices.index(value))
+        if isinstance(value, str) and value.lower() in _UNKNOWN_VALUES:
+            return None
         return as_bool(value)
 
     def _wire_on_off(
@@ -330,9 +334,9 @@ class MideaCloudDevice:
             return False
         if item.rationale is not None and value in item.rationale:
             return bool(item.rationale.index(value))
-        if isinstance(value, bool):
-            return value
-        return value in _BINARY_ON_VALUES
+        if isinstance(value, bool) or value in _BINARY_ON_VALUES:
+            return bool(value)
+        return None if item.off_values else False
 
     def switch_is_on(self, item: SwitchField) -> bool | None:
         """Return a switch's state."""
@@ -370,7 +374,7 @@ class MideaCloudDevice:
             return self._last_options.get(item.key)
         if item.attribute is not None and item.attribute != item.key:
             return self._select_by_value(item)
-        return next(
+        option = next(
             (
                 option
                 for option, status in item.options.items()
@@ -378,6 +382,9 @@ class MideaCloudDevice:
             ),
             None,
         )
+        if option is not None:
+            self._last_options[item.key] = option
+        return option
 
     def _is_ignored(self, item: SelectField, value: object) -> bool:
         return value is not None and any(
@@ -450,11 +457,11 @@ class MideaCloudDevice:
     async def async_select_option(self, item: SelectField, option: str) -> None:
         """Select an option."""
         status = item.options[option]
-        self._last_options[item.key] = option
         control = {**status, **(item.command or {})}
         for key, value in self._current_values(item.include_current).items():
             control.setdefault(key, value)
         await self.async_set(control)
+        self._last_options[item.key] = option
 
     def number_value(self, item: NumberField) -> float | None:
         """Return a number's value."""
@@ -466,7 +473,7 @@ class MideaCloudDevice:
     def _number_bound(self, bound: float | str, default: float) -> float:
         if not isinstance(bound, str):
             return float(bound)
-        value = as_float(self._attributes.get(bound))
+        value = as_float(self.get_value(bound))
         return default if value is None else value
 
     def number_min(self, item: NumberField) -> float:

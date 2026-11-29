@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from mideacloud import MeijuCloud
+from mideacloud import MeijuCloud, MideaCloudApiError
 from mideacloud.devices import MideaCloudDevice
 from mideacloud.profiles import (
     BinarySensorField,
@@ -198,6 +198,28 @@ async def test_control_composition(mocked: MockedCloud, meiju: MeijuCloud) -> No
     assert device.attributes["eco"] == {"status": "on", "level": 2}
 
 
+async def test_control_calculation_output_not_reported(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test a calculated wire key is sent before the appliance reports it."""
+    profile = DeviceProfile(
+        calculate_set=(
+            Calculation(
+                output="raw_temperature",
+                inputs=("temperature",),
+                compute=lambda v: v["temperature"] * 2,
+            ),
+        ),
+    )
+    device = await _device(mocked, meiju, {"temperature": 20}, profile)
+    mocked.post(MEIJU_CONTROL, payload=reply())
+
+    await device.async_set({"temperature": 22})
+
+    assert _controls(mocked) == [{"temperature": 22, "raw_temperature": 44}]
+
+
 async def test_control_with_only_local_values(
     mocked: MockedCloud,
     meiju: MeijuCloud,
@@ -350,6 +372,11 @@ async def test_sensor_unit(
         pytest.param(BinarySensorField(key="flag"), True, id="bool"),
         pytest.param(BinarySensorField(key="level"), True, id="truthy_value"),
         pytest.param(BinarySensorField(key="door"), False, id="other_value"),
+        pytest.param(
+            BinarySensorField(key="door", off_values=("closed",)),
+            None,
+            id="unlisted_value",
+        ),
     ],
 )
 async def test_binary_sensor(
@@ -375,6 +402,7 @@ async def test_binary_sensor(
         pytest.param(SwitchField(key="level", rationale=(0, 1)), True, id="rationale"),
         pytest.param(SwitchField(key="state"), False, id="coerced"),
         pytest.param(SwitchField(key="missing"), None, id="missing"),
+        pytest.param(SwitchField(key="fault"), None, id="unknown"),
         pytest.param(
             SwitchField(key="power", state_attribute="power_now"),
             False,
@@ -397,7 +425,13 @@ async def test_switch_state(
     device = await _device(
         mocked,
         meiju,
-        {"power": "on", "level": 1, "state": "no", "power_now": "off"},
+        {
+            "power": "on",
+            "level": 1,
+            "state": "no",
+            "power_now": "off",
+            "fault": "Unknown",
+        },
     )
 
     assert device.switch_is_on(item) is is_on
@@ -562,6 +596,16 @@ async def test_select_option(
         pytest.param(MODE_SELECT, {"mode": "cool"}, "invalid", id="options"),
         pytest.param(PROGRAM_SELECT, {"program_now": "eco"}, 255, id="status"),
         pytest.param(LEVEL_SELECT, {"level_index": 1}, "unknown", id="by_value"),
+        pytest.param(
+            SelectField(
+                key="swing",
+                options={"on": {"swing": "on"}},
+                ignore_values=("unknown",),
+            ),
+            {"swing": 1},
+            "unknown",
+            id="soft",
+        ),
     ],
 )
 async def test_select_ignored_value_keeps_last_option(
@@ -599,6 +643,23 @@ async def test_select_control(mocked: MockedCloud, meiju: MeijuCloud) -> None:
     assert device.select_option(item) is None
 
 
+async def test_select_failed_control_keeps_last_option(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test a failed selection does not replace the remembered option."""
+    device = await _device(mocked, meiju, {"mode": "cool"}, DeviceProfile())
+    assert device.select_option(MODE_SELECT) == "cool"
+    mocked.post(MEIJU_CONTROL, payload=reply(code=1))
+    mocked.post(MEIJU_STATUS, payload=reply({"mode": "invalid"}))
+
+    with pytest.raises(MideaCloudApiError):
+        await device.async_select_option(MODE_SELECT, "heat")
+    await device.async_refresh()
+
+    assert device.select_option(MODE_SELECT) == "cool"
+
+
 @pytest.mark.parametrize(
     ("item", "value", "minimum", "maximum"),
     [
@@ -610,6 +671,13 @@ async def test_select_control(mocked: MockedCloud, meiju: MeijuCloud) -> None:
             10,
             100,
             id="attribute_bounds",
+        ),
+        pytest.param(
+            NumberField(key="angle", min="limits.min"),
+            45.0,
+            20,
+            100,
+            id="nested_bound",
         ),
     ],
 )
@@ -625,7 +693,13 @@ async def test_number_state(
     device = await _device(
         mocked,
         meiju,
-        {"angle": "45", "hex": "ff", "min_angle": "10", "max_angle": "invalid"},
+        {
+            "angle": "45",
+            "hex": "ff",
+            "min_angle": "10",
+            "max_angle": "invalid",
+            "limits": {"min": 20},
+        },
     )
 
     assert device.number_value(item) == value
@@ -707,3 +781,25 @@ async def test_button_and_lock(mocked: MockedCloud, meiju: MeijuCloud) -> None:
         {"start": 1},
         {"type": "lock", "child_lock": 0, "mode": "cool"},
     ]
+
+
+async def test_button_command_not_changed_by_controls(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test a later control does not change a button's fixed command."""
+    button = ButtonField(key="reset", command={"settings": {"level": 1}})
+    device = await _device(
+        mocked,
+        meiju,
+        {"power": "on"},
+        DeviceProfile(buttons=(button,)),
+    )
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=3)
+
+    await device.async_press(button)
+    await device.async_set({"settings.level": 5})
+    await device.async_press(button)
+
+    assert button.command == {"settings": {"level": 1}}
+    assert _controls(mocked)[2] == {"settings": {"level": 1}}
