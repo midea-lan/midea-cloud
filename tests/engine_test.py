@@ -20,31 +20,16 @@ from mideacloud.profiles import (
     SwitchField,
 )
 
-from .common import MockedCloud, mock_meiju_login, reply, request_bodies
+from .common import (
+    MockedCloud,
+    mock_meiju_login,
+    refreshed_device,
+    reply,
+    sent_controls,
+)
 from .const import APPLIANCE, MEIJU_CONTROL, MEIJU_STATUS
 
 pytestmark = pytest.mark.asyncio
-
-
-async def _device(
-    mocked: MockedCloud,
-    meiju: MeijuCloud,
-    status: dict[str, Any],
-    profile: DeviceProfile | None = None,
-) -> MideaCloudDevice:
-    """Return a device whose first refresh reported a status."""
-    mock_meiju_login(mocked)
-    mocked.post(MEIJU_STATUS, payload=reply(status))
-    device = MideaCloudDevice(meiju, APPLIANCE, profile)
-    await device.async_refresh()
-    return device
-
-
-def _controls(mocked: MockedCloud) -> list[dict[str, Any]]:
-    """Return the controls sent to the cloud."""
-    return [
-        body["command"]["control"] for body in request_bodies(mocked, MEIJU_CONTROL)
-    ]
 
 
 async def test_refresh_defaults_and_calculations(
@@ -78,7 +63,7 @@ async def test_refresh_defaults_and_calculations(
         ),
     )
 
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {"power": "1500", "zero": 0, "mode": "cool", "power_kw": None},
@@ -117,7 +102,7 @@ async def test_get_value(
     value: str | None,
 ) -> None:
     """Test values are found flat, nested or under their underscore name."""
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {"power": "on", "eco": {"status": "off"}, "swing_lr": "on"},
@@ -153,7 +138,7 @@ async def test_control_composition(mocked: MockedCloud, meiju: MeijuCloud) -> No
         ),
         switches=(SwitchField(key="light"),),
     )
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {
@@ -182,7 +167,7 @@ async def test_control_composition(mocked: MockedCloud, meiju: MeijuCloud) -> No
         },
     )
 
-    assert _controls(mocked) == [
+    assert sent_controls(mocked) == [
         {
             "mode": "cool",
             "temperature": "22",
@@ -212,12 +197,12 @@ async def test_control_calculation_output_not_reported(
             ),
         ),
     )
-    device = await _device(mocked, meiju, {"temperature": 20}, profile)
+    device = await refreshed_device(mocked, meiju, {"temperature": 20}, profile)
     mocked.post(MEIJU_CONTROL, payload=reply())
 
     await device.async_set({"temperature": 22})
 
-    assert _controls(mocked) == [{"temperature": 22, "raw_temperature": 44}]
+    assert sent_controls(mocked) == [{"temperature": 22, "raw_temperature": 44}]
 
 
 async def test_control_with_only_local_values(
@@ -226,7 +211,7 @@ async def test_control_with_only_local_values(
 ) -> None:
     """Test a control of local-only settings stores them without a request."""
     profile = DeviceProfile(numbers=(NumberField(key="angle", default_value=60),))
-    device = await _device(mocked, meiju, {"power": "on"}, profile)
+    device = await refreshed_device(mocked, meiju, {"power": "on"}, profile)
 
     await device.async_set({"angle": 30})
 
@@ -250,7 +235,7 @@ async def test_is_available(
     available: bool,
 ) -> None:
     """Test a field's condition decides whether it is available."""
-    device = await _device(mocked, meiju, {"mode": "cool", "error": 1})
+    device = await refreshed_device(mocked, meiju, {"mode": "cool", "error": 1})
 
     item = SwitchField(key="power", condition=condition)
 
@@ -272,7 +257,7 @@ async def test_field_name(
     name: str | None,
 ) -> None:
     """Test a field's name can come from the appliance."""
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {"program_name": "Eco 40", "empty_name": ""},
@@ -315,7 +300,7 @@ async def test_sensor_value(
     value: object,
 ) -> None:
     """Test sensor values are converted from their wire formats."""
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {
@@ -344,7 +329,7 @@ async def test_sensor_unit(
     unit: str,
 ) -> None:
     """Test a sensor's unit can come from the appliance."""
-    device = await _device(mocked, meiju, {"temp_unit": unit_flag})
+    device = await refreshed_device(mocked, meiju, {"temp_unit": unit_flag})
 
     assert device.sensor_unit(SensorField(key="t", unit="%")) == "%"
     assert device.sensor_unit(SensorField(key="t", unit_attribute="temp_unit")) == unit
@@ -386,7 +371,7 @@ async def test_binary_sensor(
     is_on: bool | None,
 ) -> None:
     """Test binary sensor states across value formats."""
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {"charge": "charging", "door": "open", "flag": True, "level": "1"},
@@ -422,7 +407,7 @@ async def test_switch_state(
     is_on: bool | None,
 ) -> None:
     """Test switch states are read through their rationale."""
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {
@@ -448,6 +433,18 @@ async def test_switch_state(
             id="other_string",
         ),
         pytest.param(SwitchField(key="eco"), False, {"eco": "off"}, id="on_off"),
+        pytest.param(
+            SwitchField(key="mode"),
+            True,
+            {"mode": "on"},
+            id="unrecognised_string",
+        ),
+        pytest.param(
+            SwitchField(key="eco", rationale=("on", "off")),
+            True,
+            {"eco": "off"},
+            id="inverted_rationale",
+        ),
         pytest.param(
             SwitchField(key="level", rationale=(0, 1)),
             True,
@@ -492,7 +489,7 @@ async def test_switch_control(
     control: dict[str, Any],
 ) -> None:
     """Test switch controls follow the appliance's wire format."""
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {
@@ -512,7 +509,7 @@ async def test_switch_control(
 
     await device.async_set_switch(item, on=on)
 
-    assert _controls(mocked) == [control]
+    assert sent_controls(mocked) == [control]
 
 
 MODE_SELECT = SelectField(
@@ -585,7 +582,7 @@ async def test_select_option(
     option: str | None,
 ) -> None:
     """Test the current option is matched from the status."""
-    device = await _device(mocked, meiju, status)
+    device = await refreshed_device(mocked, meiju, status)
 
     assert device.select_option(item) == option
 
@@ -616,7 +613,7 @@ async def test_select_ignored_value_keeps_last_option(
     ignored: object,
 ) -> None:
     """Test an ignored status value keeps showing the last option."""
-    device = await _device(mocked, meiju, status)
+    device = await refreshed_device(mocked, meiju, status)
     last = device.select_option(item)
     mocked.post(MEIJU_STATUS, payload=reply(dict.fromkeys(status, ignored)))
 
@@ -634,12 +631,14 @@ async def test_select_control(mocked: MockedCloud, meiju: MeijuCloud) -> None:
         command={"fan": "low"},
         include_current=("fan", "power"),
     )
-    device = await _device(mocked, meiju, {"mode": "heat", "power": "on", "fan": 1})
+    device = await refreshed_device(
+        mocked, meiju, {"mode": "heat", "power": "on", "fan": 1}
+    )
     mocked.post(MEIJU_CONTROL, payload=reply())
 
     await device.async_select_option(item, "cool")
 
-    assert _controls(mocked) == [{"mode": "cool", "fan": "low", "power": "on"}]
+    assert sent_controls(mocked) == [{"mode": "cool", "fan": "low", "power": "on"}]
     assert device.select_option(item) is None
 
 
@@ -648,7 +647,7 @@ async def test_select_failed_control_keeps_last_option(
     meiju: MeijuCloud,
 ) -> None:
     """Test a failed selection does not replace the remembered option."""
-    device = await _device(mocked, meiju, {"mode": "cool"}, DeviceProfile())
+    device = await refreshed_device(mocked, meiju, {"mode": "cool"}, DeviceProfile())
     assert device.select_option(MODE_SELECT) == "cool"
     mocked.post(MEIJU_CONTROL, payload=reply(code=1))
     mocked.post(MEIJU_STATUS, payload=reply({"mode": "invalid"}))
@@ -690,7 +689,7 @@ async def test_number_state(
     maximum: float,
 ) -> None:
     """Test number values and bounds."""
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {
@@ -753,7 +752,7 @@ async def test_number_control(
 
     await device.async_set_number(item, value)
 
-    assert _controls(mocked) == [control]
+    assert sent_controls(mocked) == [control]
 
 
 async def test_button_and_lock(mocked: MockedCloud, meiju: MeijuCloud) -> None:
@@ -765,7 +764,7 @@ async def test_button_and_lock(mocked: MockedCloud, meiju: MeijuCloud) -> None:
         include_current=("mode",),
     )
     button = ButtonField(key="start", command={"start": 1})
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {"child_lock": 1, "mode": "cool"},
@@ -777,7 +776,7 @@ async def test_button_and_lock(mocked: MockedCloud, meiju: MeijuCloud) -> None:
     await device.async_set_lock(lock, locked=False)
 
     assert device.lock_is_locked(lock) is False
-    assert _controls(mocked) == [
+    assert sent_controls(mocked) == [
         {"start": 1},
         {"type": "lock", "child_lock": 0, "mode": "cool"},
     ]
@@ -789,7 +788,7 @@ async def test_button_command_not_changed_by_controls(
 ) -> None:
     """Test a later control does not change a button's fixed command."""
     button = ButtonField(key="reset", command={"settings": {"level": 1}})
-    device = await _device(
+    device = await refreshed_device(
         mocked,
         meiju,
         {"power": "on"},
@@ -802,4 +801,63 @@ async def test_button_command_not_changed_by_controls(
     await device.async_press(button)
 
     assert button.command == {"settings": {"level": 1}}
-    assert _controls(mocked)[2] == {"settings": {"level": 1}}
+    assert sent_controls(mocked)[2] == {"settings": {"level": 1}}
+
+
+async def test_centralized_local_value_is_sent(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test a centralized local-only value goes with sends, not on its own."""
+    profile = DeviceProfile(
+        centralized=("buzzer",),
+        switches=(
+            SwitchField(key="buzzer", default_value="on"),
+            SwitchField(key="power"),
+        ),
+    )
+    device = await refreshed_device(mocked, meiju, {"power": "off"}, profile)
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
+
+    mocked.post(MEIJU_CONTROL, payload=reply())
+
+    await device.async_set({"power": "on"})
+    await device.async_set({"buzzer": "off"})
+    await device.async_set({"power": "off"})
+    await device.async_set({"buzzer": "on", "power": "on"})
+
+    assert sent_controls(mocked) == [
+        {"buzzer": "on", "power": "on"},
+        {"buzzer": "off", "power": "off"},
+        {"buzzer": "on", "power": "on"},
+    ]
+
+
+async def test_calculation_reads_centralized_value(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test a calculation reads a stored centralized input the request lacks."""
+    profile = DeviceProfile(
+        centralized=("scale",),
+        calculate_set=(
+            Calculation(
+                output="raw_temperature",
+                inputs=("temperature", "scale"),
+                compute=lambda v: v["temperature"] * v["scale"],
+            ),
+        ),
+    )
+    device = await refreshed_device(
+        mocked,
+        meiju,
+        {"scale": 2, "temperature": 20, "raw_temperature": 40},
+        profile,
+    )
+    mocked.post(MEIJU_CONTROL, payload=reply())
+
+    await device.async_set({"temperature": 22})
+
+    assert sent_controls(mocked) == [
+        {"scale": 2, "temperature": 22, "raw_temperature": 44},
+    ]

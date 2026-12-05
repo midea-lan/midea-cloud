@@ -6,14 +6,7 @@ from typing import Any
 import pytest
 
 from mideacloud import MeijuCloud
-from mideacloud.devices import (
-    ACFanSpeed,
-    ACMode,
-    ACPreset,
-    ACSwingMode,
-    MideaCloudACDevice,
-    get_cloud_device,
-)
+from mideacloud.devices import MideaCloudDevice, get_cloud_device
 
 from .common import MockedCloud, mock_meiju_login, reply, request_bodies
 from .const import APPLIANCE, MEIJU_CONTROL, MEIJU_STATUS
@@ -40,12 +33,13 @@ async def _refreshed_ac(
     mocked: MockedCloud,
     meiju: MeijuCloud,
     status: dict[str, Any],
-) -> MideaCloudACDevice:
+) -> MideaCloudDevice:
     """Return an air conditioner whose first refresh reported a status."""
     mock_meiju_login(mocked)
     mocked.post(MEIJU_STATUS, payload=reply(status))
     mocked.post(MEIJU_STATUS, payload=reply(), repeat=4)
-    device = MideaCloudACDevice(meiju, APPLIANCE)
+    device = get_cloud_device(meiju, APPLIANCE)
+    assert device is not None
     await device.async_refresh()
     return device
 
@@ -60,7 +54,8 @@ async def test_refresh_merges_queries(
     mocked.post(MEIJU_STATUS, payload=reply({"mode": "heat"}))
     mocked.post(MEIJU_STATUS, payload=reply(), repeat=2)
     mocked.post(MEIJU_STATUS, payload=reply({"indoor_temperature": 21}))
-    device = MideaCloudACDevice(meiju, APPLIANCE)
+    device = get_cloud_device(meiju, APPLIANCE)
+    assert device is not None
 
     await device.async_refresh()
 
@@ -87,7 +82,8 @@ async def test_refresh_skips_unsupported_query(
     mocked.post(MEIJU_STATUS, payload=reply())
     mocked.post(MEIJU_STATUS, payload=reply(code=1014))
     mocked.post(MEIJU_STATUS, payload=reply(), repeat=3 + 4)
-    device = MideaCloudACDevice(meiju, APPLIANCE)
+    device = get_cloud_device(meiju, APPLIANCE)
+    assert device is not None
 
     await device.async_refresh()
     await device.async_refresh()
@@ -98,100 +94,49 @@ async def test_refresh_skips_unsupported_query(
 
 
 async def test_ac_state(mocked: MockedCloud, meiju: MeijuCloud) -> None:
-    """Test the air conditioner state is read from the status."""
+    """Test the air conditioner thermostat is read from the status."""
     device = await _refreshed_ac(mocked, meiju, STATUS)
+    thermostat = device.profile.climates[0]
 
-    assert device.power is True
-    assert device.mode is ACMode.COOL
-    assert device.target_temperature == 24.5
-    assert device.indoor_temperature == 26.5
-    assert device.preset is ACPreset.NONE
-    assert device.swing_mode is ACSwingMode.VERTICAL
-    assert device.fan_speed is ACFanSpeed.MEDIUM
-
-
-async def test_ac_unknown_state(mocked: MockedCloud, meiju: MeijuCloud) -> None:
-    """Test missing or unknown status values read as None."""
-    device = await _refreshed_ac(
-        mocked,
-        meiju,
-        {"power": "standby", "mode": "turbo", "temperature": 24, "wind_speed": 50},
-    )
-
-    assert device.power is None
-    assert device.mode is None
-    assert device.target_temperature is None
-    assert device.indoor_temperature is None
-    assert device.preset is None
-    assert device.swing_mode is None
-    assert device.fan_speed is None
-
-
-@pytest.mark.parametrize(
-    ("status", "power", "preset"),
-    [
-        pytest.param({"power": True}, True, None, id="bool"),
-        pytest.param({"power": 0}, False, None, id="number"),
-        pytest.param({"power": "1"}, True, None, id="numeric_string"),
-        pytest.param({"power": "no"}, False, None, id="no"),
-        pytest.param({"power": None}, None, None, id="null"),
-        pytest.param(
-            {"eco": "on", "cool_power_saving": "1"},
-            None,
-            ACPreset.ECO,
-            id="eco",
-        ),
-        pytest.param(
-            {"comfort_power_save": "on"}, None, ACPreset.COMFORT, id="comfort"
-        ),
-        pytest.param({"strong_wind": 1}, None, ACPreset.BOOST, id="boost"),
-    ],
-)
-async def test_ac_value_formats(
-    mocked: MockedCloud,
-    meiju: MeijuCloud,
-    status: dict[str, Any],
-    power: bool | None,
-    preset: ACPreset | None,
-) -> None:
-    """Test on/off values are read across the wire formats appliances use."""
-    device = await _refreshed_ac(mocked, meiju, status)
-
-    assert device.power is power
-    assert device.preset is preset
+    assert device.climate_hvac_mode(thermostat) == "cool"
+    assert device.climate_target_temperature(thermostat) == 24.5
+    assert device.climate_current_temperature(thermostat) == 26.5
+    assert device.climate_preset_mode(thermostat) == "none"
+    assert device.climate_swing_mode(thermostat) == "vertical"
+    assert device.climate_fan_mode(thermostat) == "medium"
 
 
 @pytest.mark.parametrize(
     ("method", "args", "control"),
     [
         pytest.param(
-            "async_turn_on",
+            "async_climate_turn_on",
             (),
             {"power": "on", "mode": "cool"},
             id="turn_on",
         ),
-        pytest.param("async_turn_off", (), {"power": "off"}, id="turn_off"),
+        pytest.param("async_climate_turn_off", (), {"power": "off"}, id="turn_off"),
         pytest.param(
-            "async_set_mode",
-            (ACMode.HEAT,),
+            "async_set_climate_hvac_mode",
+            ("heat",),
             {"power": "on", "mode": "heat"},
             id="mode",
         ),
         pytest.param(
-            "async_set_target_temperature",
+            "async_set_climate_temperature",
             (22.5,),
             {"temperature": 22, "small_temperature": 0.5},
             id="temperature",
         ),
         pytest.param(
-            "async_set_target_temperature",
-            (21.9, ACMode.DRY),
+            "async_set_climate_temperature",
+            (21.9, "dry"),
             {"power": "on", "mode": "dry", "temperature": 22, "small_temperature": 0.0},
             id="temperature_and_mode",
         ),
         pytest.param(
-            "async_set_preset",
-            (ACPreset.NONE,),
+            "async_set_climate_preset_mode",
+            ("none",),
             {
                 "eco": "off",
                 "comfort_power_save": "off",
@@ -201,8 +146,8 @@ async def test_ac_value_formats(
             id="preset_none",
         ),
         pytest.param(
-            "async_set_preset",
-            (ACPreset.BOOST,),
+            "async_set_climate_preset_mode",
+            ("boost",),
             {
                 "eco": "off",
                 "comfort_power_save": "off",
@@ -212,16 +157,16 @@ async def test_ac_value_formats(
             id="preset_boost",
         ),
         pytest.param(
-            "async_set_swing_mode",
-            (ACSwingMode.BOTH,),
+            "async_set_climate_swing_mode",
+            ("both",),
             {"wind_swing_lr": "on", "wind_swing_ud": "on"},
             id="swing",
         ),
         pytest.param(
-            "async_set_fan_speed",
-            (ACFanSpeed.AUTO,),
+            "async_set_climate_fan_mode",
+            ("auto",),
             {"wind_speed": 102},
-            id="fan_speed",
+            id="fan_mode",
         ),
     ],
 )
@@ -232,11 +177,11 @@ async def test_ac_control(
     args: tuple[Any, ...],
     control: dict[str, Any],
 ) -> None:
-    """Test controls send the fields to change along with the current status."""
+    """Test thermostat controls send the fields to change with the current status."""
     device = await _refreshed_ac(mocked, meiju, STATUS)
     mocked.post(MEIJU_CONTROL, payload=reply())
 
-    await getattr(device, method)(*args)
+    await getattr(device, method)(device.profile.climates[0], *args)
 
     assert request_bodies(mocked, MEIJU_CONTROL)[0]["command"] == {
         "control": control,
@@ -245,86 +190,10 @@ async def test_ac_control(
     assert device.attributes == STATUS | control
 
 
-async def test_control_drops_fields_the_appliance_lacks(
-    mocked: MockedCloud,
-    meiju: MeijuCloud,
-) -> None:
-    """Test fields the appliance never reported are not sent."""
-    device = await _refreshed_ac(mocked, meiju, {"power": "off", "eco": "on"})
-    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
-
-    await device.async_set_preset(ACPreset.NONE)
-    await device.async_turn_on()
-
-    assert [
-        body["command"]["control"] for body in request_bodies(mocked, MEIJU_CONTROL)
-    ] == [{"eco": "off"}, {"power": "on"}]
-
-
-async def test_control_without_status_sends_everything(
-    mocked: MockedCloud,
-    meiju: MeijuCloud,
-) -> None:
-    """Test controls before the first refresh are sent in full."""
-    mock_meiju_login(mocked)
-    mocked.post(MEIJU_CONTROL, payload=reply())
-    device = MideaCloudACDevice(meiju, APPLIANCE)
-
-    await device.async_set_swing_mode(ACSwingMode.OFF)
-
-    assert request_bodies(mocked, MEIJU_CONTROL)[0]["command"] == {
-        "control": {"wind_swing_lr": "off", "wind_swing_ud": "off"},
-    }
-
-
-async def test_preset_replaces_previous_preset(
-    mocked: MockedCloud,
-    meiju: MeijuCloud,
-) -> None:
-    """Test selecting a preset turns the previous one off."""
-    device = await _refreshed_ac(
-        mocked,
-        meiju,
-        STATUS | {"eco": "on", "cool_power_saving": 1},
-    )
-    mocked.post(MEIJU_CONTROL, payload=reply())
-
-    await device.async_set_preset(ACPreset.BOOST)
-
-    assert device.preset is ACPreset.BOOST
-
-
-async def test_controls_before_refresh_are_not_filtered(
-    mocked: MockedCloud,
-    meiju: MeijuCloud,
-) -> None:
-    """Test fields sent before the first refresh do not limit later controls."""
-    mock_meiju_login(mocked)
-    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
-    device = MideaCloudACDevice(meiju, APPLIANCE)
-
-    await device.async_set_mode(ACMode.COOL)
-    await device.async_set_target_temperature(22.5)
-
-    assert request_bodies(mocked, MEIJU_CONTROL)[1]["command"]["control"] == {
-        "temperature": 22,
-        "small_temperature": 0.5,
-    }
-
-
-async def test_control_with_nothing_to_send(
-    mocked: MockedCloud,
-    meiju: MeijuCloud,
-) -> None:
-    """Test a control with no field the appliance reports sends nothing."""
-    device = await _refreshed_ac(mocked, meiju, {"power": "on"})
-
-    await device.async_set_fan_speed(ACFanSpeed.LOW)
-
-    assert MEIJU_CONTROL not in mocked.requests
-
-
 async def test_get_cloud_device(meiju: MeijuCloud) -> None:
-    """Test the device class is picked by appliance type."""
-    assert isinstance(get_cloud_device(meiju, APPLIANCE), MideaCloudACDevice)
+    """Test the profile is picked by appliance type."""
+    device = get_cloud_device(meiju, APPLIANCE)
+
+    assert isinstance(device, MideaCloudDevice)
+    assert [climate.key for climate in device.profile.climates] == ["thermostat"]
     assert get_cloud_device(meiju, replace(APPLIANCE, appliance_type=0xA1)) is None

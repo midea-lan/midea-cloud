@@ -12,6 +12,7 @@ from typing import Any, Self
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
 
+from mideacloud import MeijuCloud
 from mideacloud.const import (
     CLOUDS,
     MEIJU_FIXED_KEY,
@@ -19,9 +20,14 @@ from mideacloud.const import (
     MSMARTHOME_FIXED_KEY,
     MideaCloudName,
 )
+from mideacloud.devices import MideaCloudDevice
+from mideacloud.profiles import DeviceProfile
 
 from .const import (
+    APPLIANCE,
     MEIJU_API,
+    MEIJU_CONTROL,
+    MEIJU_STATUS,
     MSMARTHOME_API,
     MSMARTHOME_REGIONAL_API,
     TEST_ACCESS_TOKEN,
@@ -217,3 +223,25 @@ def request_bodies(mocked: MockedCloud, url: str) -> list[dict[str, Any]]:
 def request_headers(mocked: MockedCloud, url: str) -> list[dict[str, str]]:
     """Return the headers posted to a URL."""
     return [request.headers for request in mocked.requests[url]]
+
+
+async def refreshed_device(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    status: dict[str, Any],
+    profile: DeviceProfile | None = None,
+) -> MideaCloudDevice:
+    """Return a device whose first refresh reported a status."""
+    mock_meiju_login(mocked)
+    device = MideaCloudDevice(meiju, APPLIANCE, profile)
+    mocked.post(MEIJU_STATUS, payload=reply(status))
+    mocked.post(MEIJU_STATUS, payload=reply(), repeat=len(device.profile.queries) - 1)
+    await device.async_refresh()
+    return device
+
+
+def sent_controls(mocked: MockedCloud) -> list[dict[str, Any]]:
+    """Return the controls sent to the cloud."""
+    return [
+        body["command"]["control"] for body in request_bodies(mocked, MEIJU_CONTROL)
+    ]

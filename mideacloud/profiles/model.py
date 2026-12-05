@@ -137,6 +137,119 @@ class LockField(Field):
 
 
 @dataclass(frozen=True, kw_only=True)
+class ClimateField(Field):
+    """A thermostat; a str bound names the attribute holding it."""
+
+    power: str | None = None
+    pre_mode: str | None = None
+    hvac_modes: Mapping[str, Command] = field(default_factory=dict)
+    preset_modes: Mapping[str, Command] | None = None
+    swing_modes: Mapping[str, Command] | None = None
+    fan_modes: Mapping[str, Command] | None = None
+    fan_lock_hvac_modes: tuple[str, ...] = ()
+    aux_heat: str | None = None
+    current_temperature: str | tuple[str, str] | None = None
+    target_temperature: str | tuple[str] | tuple[str, str] | None = None
+    target_temperature_low: str | None = None
+    target_temperature_high: str | None = None
+    range_hvac_modes: tuple[str, ...] = ()
+    min_temp: float | str = 16
+    max_temp: float | str = 30
+    precision: float | None = None
+    unit_attribute: str | None = None
+    current_humidity: str | None = None
+    target_humidity: str | None = None
+    min_humidity: float | str = 45
+    max_humidity: float | str = 65
+    action_compressor: str | None = None
+    action_fan: str | None = None
+    action_direction: str | None = None
+
+    @property
+    def written_attributes(self) -> set[str]:
+        """Return the attributes the thermostat writes."""
+        keys = {
+            key
+            for key in (
+                self.power,
+                self.pre_mode,
+                self.aux_heat,
+                self.target_temperature_low,
+                self.target_temperature_high,
+                self.target_humidity,
+            )
+            if key is not None
+        }
+        if isinstance(self.target_temperature, str):
+            keys.add(self.target_temperature)
+        elif self.target_temperature is not None:
+            keys.update(self.target_temperature)
+        for modes in (
+            self.hvac_modes,
+            self.preset_modes,
+            self.swing_modes,
+            self.fan_modes,
+        ):
+            for command in (modes or {}).values():
+                keys.update(command)
+        return keys
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpeedRange:
+    """Fan speeds low..high of one attribute, each sent with a fixed command."""
+
+    attribute: str
+    low: int
+    high: int
+    command: Command = field(default_factory=dict)
+
+    @property
+    def speeds(self) -> tuple[Command, ...]:
+        """Return the speed commands, slowest first."""
+        return tuple(
+            {**self.command, self.attribute: speed}
+            for speed in range(self.low, self.high + 1)
+        )
+
+
+type Speeds = tuple[Command, ...] | SpeedRange
+
+
+def speed_commands(speeds: Speeds) -> tuple[Command, ...]:
+    """Return the speed commands, slowest first."""
+    return speeds.speeds if isinstance(speeds, SpeedRange) else speeds
+
+
+@dataclass(frozen=True, kw_only=True)
+class FanField(Field):
+    """A fan with speeds, presets, oscillation and direction."""
+
+    power: str | None = None
+    rationale: tuple[Any, Any] | None = None
+    preset_modes: Mapping[str, Command] | None = None
+    preset_speeds: Mapping[str, Speeds] = field(default_factory=dict)
+    speeds: Speeds = ()
+    oscillate: str | None = None
+    oscillate_rationale: tuple[Any, Any] | None = None
+    directions: Mapping[str, Command] | None = None
+
+    @property
+    def written_attributes(self) -> set[str]:
+        """Return the attributes the fan writes."""
+        keys = {key for key in (self.power, self.oscillate) if key is not None}
+        speeds = [self.speeds, *self.preset_speeds.values()]
+        commands = [
+            *(self.preset_modes or {}).values(),
+            *(self.directions or {}).values(),
+            *(command for item in speeds for command in speed_commands(item)),
+        ]
+        for command in commands:
+            keys.update(command)
+        return keys
+
+
+@dataclass(frozen=True, kw_only=True)
 class DeviceProfile:
     """Everything the engine needs to read and control one appliance model."""
 
@@ -153,6 +266,8 @@ class DeviceProfile:
     numbers: tuple[NumberField, ...] = ()
     buttons: tuple[ButtonField, ...] = ()
     locks: tuple[LockField, ...] = ()
+    climates: tuple[ClimateField, ...] = ()
+    fans: tuple[FanField, ...] = ()
 
     @property
     def default_values(self) -> dict[str, Any]:
@@ -180,6 +295,8 @@ class DeviceProfile:
             *self.numbers,
             *self.buttons,
             *self.locks,
+            *self.climates,
+            *self.fans,
         )
         for item in fields:
             keys.update((item.key, item.status_key))
@@ -196,6 +313,9 @@ class DeviceProfile:
             keys.update(command or ())
         for switch in self.switches:
             keys.update((*switch.also_set, *switch.merge_attributes))
+        composites: tuple[ClimateField | FanField, ...] = (*self.climates, *self.fans)
+        for composite in composites:
+            keys.update(composite.written_attributes)
         return frozenset(keys)
 
 
@@ -222,6 +342,8 @@ class ProfileExceptions(TypedDict, total=False):
     numbers: FieldChanges[NumberField]
     buttons: FieldChanges[ButtonField]
     locks: FieldChanges[LockField]
+    climates: FieldChanges[ClimateField]
+    fans: FieldChanges[FanField]
 
 
 _FIELD_KINDS = (
@@ -232,6 +354,8 @@ _FIELD_KINDS = (
     "numbers",
     "buttons",
     "locks",
+    "climates",
+    "fans",
 )
 _PROFILE_SETTINGS = (
     "rationale",

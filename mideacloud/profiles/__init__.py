@@ -4,14 +4,18 @@ from collections.abc import Mapping
 
 from mideacloud.models import MideaCloudAppliance
 
+from .ac import AC_PROFILE
+from .air_conditioner_exceptions import AC_EXCEPTIONS
 from .air_sensor_exceptions import BC_EXCEPTIONS
 from .bc import BC_PROFILE
 from .model import (
     BinarySensorField,
     ButtonField,
     Calculation,
+    ClimateField,
     DeviceProfile,
     EqualCondition,
+    FanField,
     Field,
     FieldChanges,
     LockField,
@@ -20,12 +24,14 @@ from .model import (
     ProfileExceptions,
     SelectField,
     SensorField,
+    SpeedRange,
     SwitchField,
     apply_exceptions,
     select_profile,
 )
 
 PROFILES: Mapping[int, tuple[DeviceProfile, Mapping[str, ProfileExceptions]]] = {
+    0xAC: (AC_PROFILE, AC_EXCEPTIONS),
     0xBC: (BC_PROFILE, BC_EXCEPTIONS),
 }
 
@@ -43,8 +49,10 @@ __all__ = [
     "BinarySensorField",
     "ButtonField",
     "Calculation",
+    "ClimateField",
     "DeviceProfile",
     "EqualCondition",
+    "FanField",
     "Field",
     "FieldChanges",
     "LockField",
@@ -53,6 +61,7 @@ __all__ = [
     "ProfileExceptions",
     "SelectField",
     "SensorField",
+    "SpeedRange",
     "SwitchField",
     "apply_exceptions",
     "get_profile",
