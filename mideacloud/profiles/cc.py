@@ -10,7 +10,7 @@ from mideacloud.profiles.model import (
 
 CC_PROFILE = DeviceProfile(
     sensors=(
-        SensorField(key="mode", device_class="enum"),
+        SensorField(key="mode", device_class="enum", attribute="mode.current"),
         SensorField(
             key="room_temperature",
             device_class="temperature",
@@ -190,10 +190,22 @@ CC_PROFILE = DeviceProfile(
                 "humidify": {"humidification.value": "1"},
             },
             swing_modes={
-                "off": {"swing.multiple": "false"},
+                "off": {
+                    "swing.multiple": "false",
+                    "swing.louver_horizontal.enable": "false",
+                    "swing.louver_vertical.enable": "false",
+                },
                 "both": {"swing.multiple": "true"},
-                "horizontal": {"swing.louver_horizontal.enable": "true"},
-                "vertical": {"swing.louver_vertical.enable": "true"},
+                "horizontal": {
+                    "swing.multiple": "false",
+                    "swing.louver_horizontal.enable": "true",
+                    "swing.louver_vertical.enable": "false",
+                },
+                "vertical": {
+                    "swing.multiple": "false",
+                    "swing.louver_horizontal.enable": "false",
+                    "swing.louver_vertical.enable": "true",
+                },
             },
             fan_modes={
                 "silent": {"wind_speed.level": 1},

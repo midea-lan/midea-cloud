@@ -250,6 +250,14 @@ async def test_fan_oscillation(
             id="preset",
         ),
         pytest.param(
+            {"power": "on", "gear": 3},
+            "async_set_fan_preset_mode",
+            ("sleep",),
+            {},
+            {"mode": 2, "gear": 1},
+            id="preset_unsupported_speed",
+        ),
+        pytest.param(
             {"swing": "off"},
             "async_set_fan_oscillating",
             (),
@@ -346,3 +354,29 @@ async def test_fan_zero_percentage_without_speeds(
     await device.async_set_fan_percentage(item, 0)
 
     assert sent_controls(mocked) == [{"power": "off"}]
+
+
+@pytest.mark.parametrize(
+    ("status", "preset"),
+    [
+        pytest.param({"mode": 5, "area_time": 4}, "area", id="adjusted"),
+        pytest.param({"mode": 1}, "normal", id="plain"),
+        pytest.param({"mode": 9}, None, id="unknown"),
+        pytest.param({}, None, id="missing"),
+    ],
+)
+async def test_fan_preset_attribute(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    status: dict[str, Any],
+    preset: str | None,
+) -> None:
+    """Test presets are recognised by their attribute alone."""
+    item = FanField(
+        key="fan",
+        preset_modes={"normal": {"mode": 1}, "area": {"mode": 5, "area_time": 3}},
+        preset_attribute="mode",
+    )
+    device = await refreshed_device(mocked, meiju, status)
+
+    assert device.fan_preset_mode(item) == preset

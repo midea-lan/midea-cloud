@@ -171,10 +171,7 @@ E3_PROFILE = DeviceProfile(
         ClimateField(
             key="water_heater",
             power="power",
-            hvac_modes={
-                "off": {"power": "off"},
-                "heat": {"power": "on", "mode": "shower"},
-            },
+            hvac_modes={"off": {"power": "off"}, "heat": {"power": "on"}},
             target_temperature="temperature",
             current_temperature="out_water_tem",
             min_temp=20,

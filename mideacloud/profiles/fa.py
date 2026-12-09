@@ -102,18 +102,6 @@ FA_PROFILE = DeviceProfile(
         ),
     ),
     numbers=(
-        NumberField(
-            key="target_angle",
-            min=0,
-            max=120,
-            step=1,
-            unit="°",
-            default_value=60,
-            translation_key="lr_target_angle",
-        ),
-        NumberField(
-            key="ud_target_angle", min=0, max=135, step=1, unit="°", default_value=60
-        ),
         NumberField(key="lr_diy_angle_down", min=0, max=120, step=1, unit="°"),
         NumberField(key="lr_diy_angle_up", min=0, max=120, step=1, unit="°"),
         NumberField(key="ud_diy_angle_down", min=0, max=120, step=1, unit="°"),
@@ -149,6 +137,7 @@ FA_PROFILE = DeviceProfile(
                     "lr_shake_switch": "diy",
                 },
             },
+            preset_attribute="mode",
         ),
     ),
 )

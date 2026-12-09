@@ -145,6 +145,8 @@ CF_PROFILE = DeviceProfile(
                     "heat_enable": "on",
                     "cool_enable": "on",
                 },
+                "fan_only": {"power_state": "on", "run_mode": "fan"},
+                "dry": {"power_state": "on", "run_mode": "dry"},
             },
             target_temperature="temp_set",
             current_temperature="cur_temp",

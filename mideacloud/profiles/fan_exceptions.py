@@ -58,8 +58,6 @@ _MODELS_56011C99: ProfileExceptions = {
     },
     "numbers": {
         "remove": (
-            "target_angle",
-            "ud_target_angle",
             "lr_diy_angle_down",
             "lr_diy_angle_up",
             "ud_diy_angle_down",
@@ -150,6 +148,7 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
                             "lr_shake_switch": "diy",
                         },
                     },
+                    preset_attribute="mode",
                 ),
             ),
         },
@@ -195,9 +194,6 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 ),
             ),
         },
-        "numbers": {
-            "remove": ("target_angle", "ud_target_angle"),
-        },
         "fans": {
             "add": (
                 FanField(
@@ -223,6 +219,7 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
                             "lr_shake_switch": "diy",
                         },
                     },
+                    preset_attribute="mode",
                 ),
             ),
         },
@@ -273,8 +270,6 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
         },
         "numbers": {
             "remove": (
-                "target_angle",
-                "ud_target_angle",
                 "lr_diy_angle_down",
                 "lr_diy_angle_up",
                 "ud_diy_angle_down",
@@ -391,8 +386,6 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
         },
         "numbers": {
             "remove": (
-                "target_angle",
-                "ud_target_angle",
                 "lr_diy_angle_down",
                 "lr_diy_angle_up",
                 "ud_diy_angle_down",
@@ -511,8 +504,6 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
         },
         "numbers": {
             "remove": (
-                "target_angle",
-                "ud_target_angle",
                 "lr_diy_angle_down",
                 "lr_diy_angle_up",
                 "ud_diy_angle_down",
@@ -598,8 +589,6 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
         },
         "numbers": {
             "remove": (
-                "target_angle",
-                "ud_target_angle",
                 "lr_diy_angle_down",
                 "lr_diy_angle_up",
                 "ud_diy_angle_down",
@@ -679,8 +668,6 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
         },
         "numbers": {
             "remove": (
-                "target_angle",
-                "ud_target_angle",
                 "lr_diy_angle_down",
                 "lr_diy_angle_up",
                 "ud_diy_angle_down",
@@ -749,8 +736,6 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
         },
         "numbers": {
             "remove": (
-                "target_angle",
-                "ud_target_angle",
                 "lr_diy_angle_down",
                 "lr_diy_angle_up",
                 "ud_diy_angle_down",

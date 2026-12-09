@@ -13,6 +13,7 @@ _MODELS_000K86JB: ProfileExceptions = {
     "queries": ({}, {"query_type": "run_status"}),
     "sensors": {
         "add": (
+            SensorField(key="mode", device_class="enum"),
             SensorField(
                 key="room_temperature",
                 device_class="temperature",
@@ -74,6 +75,7 @@ _MODELS_000K86JB: ProfileExceptions = {
                     "off": {"ptc_setting": "ptc_setting_off"},
                     "auto": {"ptc_setting": "ptc_setting_auto"},
                 },
+                status_attribute="ptc_setting",
             ),
             SelectField(
                 key="ud_swing_angle",
@@ -344,8 +346,16 @@ CC_EXCEPTIONS: dict[str, ProfileExceptions] = {
                             "swing_louver_vertical_enable": "false",
                         },
                         "both": {"swing_multiple": "true"},
-                        "horizontal": {"swing_louver_horizontal_enable": "true"},
-                        "vertical": {"swing_louver_vertical_enable": "true"},
+                        "horizontal": {
+                            "swing_multiple": "false",
+                            "swing_louver_horizontal_enable": "true",
+                            "swing_louver_vertical_enable": "false",
+                        },
+                        "vertical": {
+                            "swing_multiple": "false",
+                            "swing_louver_horizontal_enable": "false",
+                            "swing_louver_vertical_enable": "true",
+                        },
                     },
                     fan_modes={
                         "1": {"wind_speed_level": "1"},

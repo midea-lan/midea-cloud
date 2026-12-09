@@ -1,5 +1,6 @@
 """Midea cloud device base."""
 
+import asyncio
 import copy
 import logging
 from collections.abc import Mapping
@@ -171,6 +172,7 @@ class MideaCloudDevice:
         self._attributes: dict[str, Any] = {}
         self._reported_fields: set[str] = set()
         self._unsupported_queries: set[int] = set()
+        self._set_lock = asyncio.Lock()
         self._last_options: dict[str, str] = {}
         self._last_hvac_modes: dict[str, str] = {}
 
@@ -231,8 +233,18 @@ class MideaCloudDevice:
 
     async def async_set(self, control: Mapping[str, Any]) -> None:
         """Send a control and store what was sent."""
+        # Each send carries a snapshot of the stored values; overlapping sends
+        # would otherwise revert each other's changes.
+        async with self._set_lock:
+            await self._async_set(control)
+
+    async def _async_set(self, control: Mapping[str, Any]) -> None:
+        defaults = self.profile.default_values
         centralized = {
-            key: self._attributes.get(key) for key in self.profile.centralized
+            key: defaults.get(key)
+            if (value := self._attributes.get(key)) is None
+            else value
+            for key in self.profile.centralized
         }
         outgoing = dict(control)
         for calculation in self.profile.calculate_set:
@@ -244,7 +256,6 @@ class MideaCloudDevice:
             }
             if (result := _compute(calculation, values)) is not _MISSING:
                 outgoing[calculation.output] = result
-        defaults = self.profile.default_values
         local = {key: value for key, value in outgoing.items() if key in defaults}
         changes = {
             key: value
@@ -824,7 +835,18 @@ class MideaCloudDevice:
 
     def fan_preset_mode(self, item: FanField) -> str | None:
         """Return a fan's current preset."""
-        return self._match_modes(item.preset_modes)
+        if (key := item.preset_attribute) is None:
+            return self._match_modes(item.preset_modes)
+        if (value := self.get_value(key)) is None:
+            return None
+        return next(
+            (
+                preset
+                for preset, command in (item.preset_modes or {}).items()
+                if key in command and values_match(value, command[key])
+            ),
+            None,
+        )
 
     def fan_speeds(self, item: FanField) -> tuple[Command, ...]:
         """Return the speeds of the current preset, slowest first."""
@@ -894,7 +916,9 @@ class MideaCloudDevice:
     def _fan_preset(self, item: FanField, preset: str) -> dict[str, Any]:
         control = dict((item.preset_modes or {})[preset])
         speeds = speed_commands(item.preset_speeds.get(preset, ()))
-        if len(speeds) == 1:
+        if len(speeds) == 1 or (
+            speeds and not any(self._status_matches(speed) for speed in speeds)
+        ):
             control.update(speeds[0])
         return control
 
