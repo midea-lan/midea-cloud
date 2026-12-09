@@ -676,6 +676,13 @@ async def test_climate_other_controls(
     ("item", "method", "args"),
     [
         pytest.param(BARE, "async_climate_turn_on", (), id="turn_on"),
+        pytest.param(BARE, "async_climate_turn_off", (), id="turn_off"),
+        pytest.param(
+            ClimateField(key="no_modes"),
+            "async_climate_turn_off",
+            (),
+            id="turn_off_without_modes",
+        ),
         pytest.param(BARE, "async_set_climate_hvac_mode", ("off",), id="empty_mode"),
         pytest.param(BARE, "async_set_climate_temperature", (21,), id="no_target"),
         pytest.param(
@@ -726,3 +733,65 @@ async def test_climate_control_without_change(
     await getattr(device, method)(item, *args)
 
     assert MEIJU_CONTROL not in mocked.requests
+
+
+async def test_climate_aux_heat_without_key(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test a thermostat without auxiliary heating sends nothing for it."""
+    device = await refreshed_device(
+        mocked,
+        meiju,
+        {"power": "on"},
+        DeviceProfile(climates=(BARE,)),
+    )
+
+    await device.async_set_climate_aux_heat(BARE, on=True)
+
+    assert MEIJU_CONTROL not in mocked.requests
+
+
+@pytest.mark.parametrize(
+    ("status", "controls"),
+    [
+        pytest.param(
+            {"mode": "cool"},
+            [{"mode": "off"}, {"mode": "cool"}],
+            id="previous_mode",
+        ),
+        pytest.param(
+            {"mode": "off"},
+            [{"mode": "off"}, {"mode": "heat"}],
+            id="first_mode",
+        ),
+    ],
+)
+async def test_climate_power_without_key(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    status: dict[str, str],
+    controls: list[dict[str, str]],
+) -> None:
+    """Test a thermostat without a power key turns off and on through its modes."""
+    item = ClimateField(
+        key="modes",
+        hvac_modes={
+            "off": {"mode": "off"},
+            "heat": {"mode": "heat"},
+            "cool": {"mode": "cool"},
+        },
+    )
+    device = await refreshed_device(
+        mocked,
+        meiju,
+        status,
+        DeviceProfile(climates=(item,)),
+    )
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
+    device.climate_hvac_mode(item)
+
+    await device.async_climate_turn_off(item)
+    await device.async_climate_turn_on(item)
+
+    assert sent_controls(mocked) == controls

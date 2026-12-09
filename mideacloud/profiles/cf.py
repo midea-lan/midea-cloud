@@ -9,7 +9,6 @@ from mideacloud.profiles.model import (
 )
 
 CF_PROFILE = DeviceProfile(
-    queries=({"query_type": "0x11"}, {"query_type": "0x12"}),
     centralized=("power_state", "run_mode", "temp_set", "heat_enable", "cool_enable"),
     sensors=(
         SensorField(key="mode", device_class="enum"),

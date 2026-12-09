@@ -251,17 +251,16 @@ async def test_central_heating_queries(
     mocked: MockedCloud,
     meiju: MeijuCloud,
 ) -> None:
-    """Test the central heating never sends the empty query its Lua rejects."""
+    """Test the central heating sends only the empty query its cloud Lua answers."""
     device = get_cloud_device(meiju, replace(APPLIANCE, appliance_type=0xCF))
     assert isinstance(device, MideaCloudDevice)
     mock_meiju_login(mocked)
-    mocked.post(MEIJU_STATUS, payload=reply(), repeat=2)
+    mocked.post(MEIJU_STATUS, payload=reply())
 
     await device.async_refresh()
 
     assert [body["command"] for body in request_bodies(mocked, MEIJU_STATUS)] == [
-        {"query": {"query_type": "0x11"}},
-        {"query": {"query_type": "0x12"}},
+        {"query": {}},
     ]
 
 
@@ -270,7 +269,7 @@ async def test_heat_pump_water_pump_mode(
     mocked: MockedCloud,
     meiju: MeijuCloud,
 ) -> None:
-    """Test the heat pump's water pump runs as fan only, and power has no key."""
+    """Test the heat pump's water pump runs as fan only, and power uses the modes."""
     appliance = replace(APPLIANCE, appliance_type=0xC3, sn8="171000AU")
     device = get_cloud_device(meiju, appliance)
     assert isinstance(device, MideaCloudDevice)
@@ -278,14 +277,14 @@ async def test_heat_pump_water_pump_mode(
     mock_meiju_login(mocked)
     mocked.post(MEIJU_STATUS, payload=reply({"mode": "waterpump"}))
     mocked.post(MEIJU_STATUS, payload=reply())
-    mocked.post(MEIJU_CONTROL, payload=reply())
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
     await device.async_refresh()
 
     assert device.climate_hvac_mode(water) == "fan_only"
+    await device.async_climate_turn_off(water)
     await device.async_climate_turn_on(water)
-    await device.async_set_climate_hvac_mode(water, "heat")
 
-    assert sent_controls(mocked) == [{"mode": "heat"}]
+    assert sent_controls(mocked) == [{"mode": "off"}, {"mode": "waterpump"}]
 
 
 @pytest.mark.parametrize(

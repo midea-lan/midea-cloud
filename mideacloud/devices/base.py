@@ -175,6 +175,7 @@ class MideaCloudDevice:
         self._set_lock = asyncio.Lock()
         self._last_options: dict[str, str] = {}
         self._last_hvac_modes: dict[str, str] = {}
+        self._active_hvac_modes: dict[str, str] = {}
 
     @property
     def attributes(self) -> dict[str, Any]:
@@ -551,13 +552,18 @@ class MideaCloudDevice:
     def climate_hvac_mode(self, item: ClimateField) -> str:
         """Return a thermostat's operating mode."""
         if (mode := self._match_modes(item.hvac_modes)) is not None:
-            self._last_hvac_modes[item.key] = mode
+            self._remember_hvac_mode(item, mode)
             return mode
         # A mode change can briefly report an unmatched status while powered on.
         last = self._last_hvac_modes.get(item.key)
         if last not in (None, _MODE_OFF) and self._climate_power_is_on(item):
             return str(last)
         return _MODE_OFF
+
+    def _remember_hvac_mode(self, item: ClimateField, mode: str) -> None:
+        self._last_hvac_modes[item.key] = mode
+        if mode != _MODE_OFF:
+            self._active_hvac_modes[item.key] = mode
 
     def _climate_power_is_on(self, item: ClimateField) -> bool | None:
         if item.power is None:
@@ -712,12 +718,10 @@ class MideaCloudDevice:
     async def _async_set_climate_on_off(
         self,
         item: ClimateField,
-        key: str | None,
+        key: str,
         *,
         on: bool,
     ) -> None:
-        if key is None:
-            return
         control = {key: self._wire_on_off(key, None, on=on)}
         # The Lua codec needs the mode to build a power-on command.
         mode = self.get_value(item.pre_mode) if on and item.pre_mode else None
@@ -727,21 +731,33 @@ class MideaCloudDevice:
 
     async def async_climate_turn_on(self, item: ClimateField) -> None:
         """Turn a thermostat on in its previous mode."""
-        await self._async_set_climate_on_off(item, item.power, on=True)
+        if item.power is not None:
+            await self._async_set_climate_on_off(item, item.power, on=True)
+            return
+        # Without a power key, the operating modes carry power.
+        mode = self._active_hvac_modes.get(item.key) or next(
+            (mode for mode in item.hvac_modes if mode != _MODE_OFF), None
+        )
+        if mode is not None:
+            await self.async_set_climate_hvac_mode(item, mode)
 
     async def async_climate_turn_off(self, item: ClimateField) -> None:
         """Turn a thermostat off."""
-        await self._async_set_climate_on_off(item, item.power, on=False)
+        if item.power is not None:
+            await self._async_set_climate_on_off(item, item.power, on=False)
+        elif _MODE_OFF in item.hvac_modes:
+            await self.async_set_climate_hvac_mode(item, _MODE_OFF)
 
     async def async_set_climate_aux_heat(self, item: ClimateField, *, on: bool) -> None:
         """Turn auxiliary heating on or off."""
-        await self._async_set_climate_on_off(item, item.aux_heat, on=on)
+        if item.aux_heat is not None:
+            await self._async_set_climate_on_off(item, item.aux_heat, on=on)
 
     async def async_set_climate_hvac_mode(self, item: ClimateField, mode: str) -> None:
         """Set a thermostat's operating mode."""
         if status := item.hvac_modes[mode]:
             await self.async_set(status)
-            self._last_hvac_modes[item.key] = mode
+            self._remember_hvac_mode(item, mode)
 
     async def async_set_climate_temperature(
         self,
@@ -777,7 +793,7 @@ class MideaCloudDevice:
     ) -> None:
         await self.async_set(control)
         if hvac_mode is not None:
-            self._last_hvac_modes[item.key] = hvac_mode
+            self._remember_hvac_mode(item, hvac_mode)
 
     async def async_set_climate_temperature_range(
         self,
