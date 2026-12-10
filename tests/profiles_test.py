@@ -1,6 +1,8 @@
 """Midea cloud profile tests."""
 
+import re
 from dataclasses import replace
+from typing import Any, cast
 
 import pytest
 
@@ -9,6 +11,8 @@ from mideacloud.devices import MideaCloudDevice, get_cloud_device
 from mideacloud.profiles import (
     PROFILES,
     DeviceProfile,
+    Field,
+    FieldChanges,
     ProfileExceptions,
     SensorField,
     apply_exceptions,
@@ -16,9 +20,41 @@ from mideacloud.profiles import (
     select_profile,
 )
 
-from .common import MockedCloud, mock_meiju_login, reply
-from .const import APPLIANCE, MEIJU_STATUS
+from .common import (
+    MockedCloud,
+    mock_meiju_login,
+    reply,
+    request_bodies,
+    sent_controls,
+)
+from .const import APPLIANCE, MEIJU_CONTROL, MEIJU_STATUS
 
+FIELD_KINDS = (
+    "sensors",
+    "binary_sensors",
+    "switches",
+    "selects",
+    "numbers",
+    "buttons",
+    "locks",
+    "climates",
+    "fans",
+)
+HVAC_MODES = {"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
+SLUG = re.compile(r"[a-z0-9_]+")
+MODEL_PROFILES = [
+    pytest.param(default, key, delta, id=f"{appliance_type:#x}-{key}")
+    for appliance_type, (default, exceptions) in PROFILES.items()
+    for key, delta in exceptions.items()
+]
+PROFILE_VARIANTS = [
+    pytest.param(default, id=f"{appliance_type:#x}-default")
+    for appliance_type, (default, _) in PROFILES.items()
+] + [
+    pytest.param(apply_exceptions(default, delta), id=f"{appliance_type:#x}-{key}")
+    for appliance_type, (default, exceptions) in PROFILES.items()
+    for key, delta in exceptions.items()
+]
 TEMPERATURE = SensorField(key="temperature")
 HUMIDITY = SensorField(key="humidity")
 DEFAULT = DeviceProfile(sensors=(TEMPERATURE, HUMIDITY))
@@ -181,3 +217,213 @@ async def test_air_conditioner_exclusive_switches(
     await device.async_refresh()
 
     assert {key: device.is_available(switches[key]) for key in available} == available
+
+
+@pytest.mark.parametrize(("default", "key", "delta"), MODEL_PROFILES)
+def test_exceptions_remove_known_fields(
+    default: DeviceProfile,
+    key: str,
+    delta: ProfileExceptions,
+) -> None:
+    """Test every model exception removes only fields its default profile has."""
+    for kind in FIELD_KINDS:
+        changes = cast("FieldChanges[Field]", delta.get(kind, {}))
+        removed = set(changes.get("remove", ()))
+        assert removed <= {item.key for item in getattr(default, kind)}, key
+
+
+@pytest.mark.parametrize("profile", PROFILE_VARIANTS)
+def test_profile_names_are_slugs(profile: DeviceProfile) -> None:
+    """Test option and mode names can be translation keys, and HVAC modes are HA's."""
+    names = [name for item in profile.selects for name in item.options]
+    for climate in profile.climates:
+        assert set(climate.hvac_modes or {}) <= HVAC_MODES
+        for modes in (climate.preset_modes, climate.fan_modes, climate.swing_modes):
+            names.extend(modes or {})
+    for fan in profile.fans:
+        names.extend(fan.preset_modes or {})
+
+    assert [name for name in names if not SLUG.fullmatch(name)] == []
+
+
+@pytest.mark.asyncio
+async def test_central_heating_queries(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test the central heating sends only the empty query its cloud Lua answers."""
+    device = get_cloud_device(meiju, replace(APPLIANCE, appliance_type=0xCF))
+    assert isinstance(device, MideaCloudDevice)
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_STATUS, payload=reply())
+
+    await device.async_refresh()
+
+    assert [body["command"] for body in request_bodies(mocked, MEIJU_STATUS)] == [
+        {"query": {}},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_heat_pump_water_pump_mode(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test the heat pump's water pump runs as fan only, and power uses the modes."""
+    appliance = replace(APPLIANCE, appliance_type=0xC3, sn8="171000AU")
+    device = get_cloud_device(meiju, appliance)
+    assert isinstance(device, MideaCloudDevice)
+    water = device.profile.climates[0]
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_STATUS, payload=reply({"mode": "waterpump"}))
+    mocked.post(MEIJU_STATUS, payload=reply())
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
+    await device.async_refresh()
+
+    assert device.climate_hvac_mode(water) == "fan_only"
+    await device.async_climate_turn_off(water)
+    await device.async_climate_turn_on(water)
+
+    assert sent_controls(mocked) == [{"mode": "off"}, {"mode": "waterpump"}]
+
+
+@pytest.mark.parametrize(
+    ("appliance_type", "status", "hvac_mode"),
+    [
+        pytest.param(0xE3, {"power": "on", "mode": "bath"}, "heat", id="gas_bath"),
+        pytest.param(
+            0xCF,
+            {"power_state": "on", "run_mode": "fan"},
+            "fan_only",
+            id="central_heating_fan",
+        ),
+        pytest.param(
+            0xCF,
+            {"power_state": "on", "run_mode": "dry"},
+            "dry",
+            id="central_heating_dry",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_climate_mode_follows_status(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    appliance_type: int,
+    status: dict[str, str],
+    hvac_mode: str,
+) -> None:
+    """Test each mode the mode select can set maps to an HVAC mode."""
+    device = get_cloud_device(meiju, replace(APPLIANCE, appliance_type=appliance_type))
+    assert isinstance(device, MideaCloudDevice)
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_STATUS, payload=reply(status))
+    mocked.post(MEIJU_STATUS, payload=reply(), repeat=len(device.profile.queries) - 1)
+
+    await device.async_refresh()
+
+    assert device.climate_hvac_mode(device.profile.climates[0]) == hvac_mode
+
+
+@pytest.mark.parametrize(
+    ("sn8", "status", "mode"),
+    [
+        pytest.param("00000000", {"mode": {"current": "heat"}}, "heat", id="nested"),
+        pytest.param("000K86JB", {"mode": "fan"}, "fan", id="flat"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_ducted_controller_mode_sensor(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    sn8: str,
+    status: dict[str, Any],
+    mode: str,
+) -> None:
+    """Test the mode sensor reads the scalar mode of each status layout."""
+    device = get_cloud_device(meiju, replace(APPLIANCE, appliance_type=0xCC, sn8=sn8))
+    assert isinstance(device, MideaCloudDevice)
+    sensors = {item.key: item for item in device.profile.sensors}
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_STATUS, payload=reply(status))
+    mocked.post(MEIJU_STATUS, payload=reply(), repeat=len(device.profile.queries) - 1)
+
+    await device.async_refresh()
+
+    assert device.sensor_value(sensors["mode"]) == mode
+
+
+@pytest.mark.parametrize(
+    ("sn8", "status"),
+    [
+        pytest.param("00000000", {"swing": {"multiple": "true"}}, id="nested"),
+        pytest.param("171PNL01", {"swing_multiple": "true"}, id="underscore"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_ducted_controller_swing_modes_exclusive(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    sn8: str,
+    status: dict[str, Any],
+) -> None:
+    """Test each swing mode leaves only itself matching after another one."""
+    device = get_cloud_device(meiju, replace(APPLIANCE, appliance_type=0xCC, sn8=sn8))
+    assert isinstance(device, MideaCloudDevice)
+    thermostat = device.profile.climates[0]
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_STATUS, payload=reply(status))
+    mocked.post(MEIJU_STATUS, payload=reply(), repeat=len(device.profile.queries) - 1)
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
+    await device.async_refresh()
+
+    await device.async_set_climate_swing_mode(thermostat, "horizontal")
+    assert device.climate_swing_mode(thermostat) == "horizontal"
+    await device.async_set_climate_swing_mode(thermostat, "off")
+    assert device.climate_swing_mode(thermostat) == "off"
+
+
+@pytest.mark.parametrize("eco", ["off", "on"])
+@pytest.mark.asyncio
+async def test_ducted_controller_ptc_ignores_eco(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    eco: str,
+) -> None:
+    """Test the PTC select reads the PTC setting, whatever eco is."""
+    appliance = replace(APPLIANCE, appliance_type=0xCC, sn8="000K86JB")
+    device = get_cloud_device(meiju, appliance)
+    assert isinstance(device, MideaCloudDevice)
+    selects = {item.key: item for item in device.profile.selects}
+    mock_meiju_login(mocked)
+    mocked.post(
+        MEIJU_STATUS,
+        payload=reply({"ptc_setting": "ptc_setting_on", "eco": eco}),
+    )
+    mocked.post(MEIJU_STATUS, payload=reply(), repeat=len(device.profile.queries) - 1)
+
+    await device.async_refresh()
+
+    assert device.select_option(selects["ptc"]) == "on"
+
+
+@pytest.mark.asyncio
+async def test_heat_pump_water_heater_presets(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test the heat pump water heater presets have English names."""
+    appliance = replace(APPLIANCE, appliance_type=0xCD)
+    device = get_cloud_device(meiju, appliance)
+    assert isinstance(device, MideaCloudDevice)
+    heater = device.profile.climates[0]
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_STATUS, payload=reply({"power": "on", "mode": "energy"}))
+    mocked.post(MEIJU_CONTROL, payload=reply())
+    await device.async_refresh()
+
+    assert device.climate_preset_mode(heater) == "energy_saving"
+    await device.async_set_climate_preset_mode(heater, "fast_heating")
+
+    assert sent_controls(mocked) == [{"mode": "compatibilizing"}]
+    assert device.profile.manufacturer == "Midea"

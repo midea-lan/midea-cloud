@@ -1,5 +1,6 @@
 """Midea cloud device engine tests."""
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -831,6 +832,56 @@ async def test_centralized_local_value_is_sent(
         {"buzzer": "off", "power": "off"},
         {"buzzer": "on", "power": "on"},
     ]
+
+
+async def test_centralized_default_before_refresh(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test a centralized value not stored yet is sent with its declared default."""
+    profile = DeviceProfile(
+        centralized=("buzzer",),
+        switches=(
+            SwitchField(key="buzzer", default_value="on"),
+            SwitchField(key="power"),
+        ),
+    )
+    device = MideaCloudDevice(meiju, APPLIANCE, profile)
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_CONTROL, payload=reply())
+
+    await device.async_set({"power": "on"})
+
+    assert sent_controls(mocked) == [{"buzzer": "on", "power": "on"}]
+
+
+async def test_overlapping_sends_keep_both_changes(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test a send waits for the previous one, so it carries its change."""
+    profile = DeviceProfile(
+        centralized=("storage", "freezing"),
+        numbers=(NumberField(key="storage"), NumberField(key="freezing")),
+    )
+    device = await refreshed_device(
+        mocked,
+        meiju,
+        {"storage": 4, "freezing": -18},
+        profile,
+    )
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
+
+    await asyncio.gather(
+        device.async_set({"storage": 5}),
+        device.async_set({"freezing": -20}),
+    )
+
+    assert sent_controls(mocked) == [
+        {"storage": 5, "freezing": -18},
+        {"storage": 5, "freezing": -20},
+    ]
+    assert device.attributes == {"storage": 5, "freezing": -20}
 
 
 async def test_calculation_reads_centralized_value(

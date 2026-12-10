@@ -228,6 +228,7 @@ class FanField(Field):
     power: str | None = None
     rationale: tuple[Any, Any] | None = None
     preset_modes: Mapping[str, Command] | None = None
+    preset_attribute: str | None = None
     preset_speeds: Mapping[str, Speeds] = field(default_factory=dict)
     speeds: Speeds = ()
     oscillate: str | None = None

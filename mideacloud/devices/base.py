@@ -1,5 +1,6 @@
 """Midea cloud device base."""
 
+import asyncio
 import copy
 import logging
 from collections.abc import Mapping
@@ -171,8 +172,10 @@ class MideaCloudDevice:
         self._attributes: dict[str, Any] = {}
         self._reported_fields: set[str] = set()
         self._unsupported_queries: set[int] = set()
+        self._set_lock = asyncio.Lock()
         self._last_options: dict[str, str] = {}
         self._last_hvac_modes: dict[str, str] = {}
+        self._active_hvac_modes: dict[str, str] = {}
 
     @property
     def attributes(self) -> dict[str, Any]:
@@ -231,8 +234,18 @@ class MideaCloudDevice:
 
     async def async_set(self, control: Mapping[str, Any]) -> None:
         """Send a control and store what was sent."""
+        # Each send carries a snapshot of the stored values; overlapping sends
+        # would otherwise revert each other's changes.
+        async with self._set_lock:
+            await self._async_set(control)
+
+    async def _async_set(self, control: Mapping[str, Any]) -> None:
+        defaults = self.profile.default_values
         centralized = {
-            key: self._attributes.get(key) for key in self.profile.centralized
+            key: defaults.get(key)
+            if (value := self._attributes.get(key)) is None
+            else value
+            for key in self.profile.centralized
         }
         outgoing = dict(control)
         for calculation in self.profile.calculate_set:
@@ -244,7 +257,6 @@ class MideaCloudDevice:
             }
             if (result := _compute(calculation, values)) is not _MISSING:
                 outgoing[calculation.output] = result
-        defaults = self.profile.default_values
         local = {key: value for key, value in outgoing.items() if key in defaults}
         changes = {
             key: value
@@ -539,14 +551,23 @@ class MideaCloudDevice:
 
     def climate_hvac_mode(self, item: ClimateField) -> str:
         """Return a thermostat's operating mode."""
-        if (mode := self._match_modes(item.hvac_modes)) is not None:
-            self._last_hvac_modes[item.key] = mode
+        if (mode := self._remember_reported_hvac_mode(item)) is not None:
             return mode
         # A mode change can briefly report an unmatched status while powered on.
         last = self._last_hvac_modes.get(item.key)
         if last not in (None, _MODE_OFF) and self._climate_power_is_on(item):
             return str(last)
         return _MODE_OFF
+
+    def _remember_reported_hvac_mode(self, item: ClimateField) -> str | None:
+        if (mode := self._match_modes(item.hvac_modes)) is not None:
+            self._remember_hvac_mode(item, mode)
+        return mode
+
+    def _remember_hvac_mode(self, item: ClimateField, mode: str) -> None:
+        self._last_hvac_modes[item.key] = mode
+        if mode != _MODE_OFF:
+            self._active_hvac_modes[item.key] = mode
 
     def _climate_power_is_on(self, item: ClimateField) -> bool | None:
         if item.power is None:
@@ -701,12 +722,10 @@ class MideaCloudDevice:
     async def _async_set_climate_on_off(
         self,
         item: ClimateField,
-        key: str | None,
+        key: str,
         *,
         on: bool,
     ) -> None:
-        if key is None:
-            return
         control = {key: self._wire_on_off(key, None, on=on)}
         # The Lua codec needs the mode to build a power-on command.
         mode = self.get_value(item.pre_mode) if on and item.pre_mode else None
@@ -716,21 +735,35 @@ class MideaCloudDevice:
 
     async def async_climate_turn_on(self, item: ClimateField) -> None:
         """Turn a thermostat on in its previous mode."""
-        await self._async_set_climate_on_off(item, item.power, on=True)
+        if item.power is not None:
+            await self._async_set_climate_on_off(item, item.power, on=True)
+            return
+        # Without a power key, the operating modes carry power.
+        self._remember_reported_hvac_mode(item)
+        mode = self._active_hvac_modes.get(item.key) or next(
+            (mode for mode in item.hvac_modes if mode != _MODE_OFF), None
+        )
+        if mode is not None:
+            await self.async_set_climate_hvac_mode(item, mode)
 
     async def async_climate_turn_off(self, item: ClimateField) -> None:
         """Turn a thermostat off."""
-        await self._async_set_climate_on_off(item, item.power, on=False)
+        if item.power is not None:
+            await self._async_set_climate_on_off(item, item.power, on=False)
+        elif _MODE_OFF in item.hvac_modes:
+            self._remember_reported_hvac_mode(item)
+            await self.async_set_climate_hvac_mode(item, _MODE_OFF)
 
     async def async_set_climate_aux_heat(self, item: ClimateField, *, on: bool) -> None:
         """Turn auxiliary heating on or off."""
-        await self._async_set_climate_on_off(item, item.aux_heat, on=on)
+        if item.aux_heat is not None:
+            await self._async_set_climate_on_off(item, item.aux_heat, on=on)
 
     async def async_set_climate_hvac_mode(self, item: ClimateField, mode: str) -> None:
         """Set a thermostat's operating mode."""
         if status := item.hvac_modes[mode]:
             await self.async_set(status)
-            self._last_hvac_modes[item.key] = mode
+            self._remember_hvac_mode(item, mode)
 
     async def async_set_climate_temperature(
         self,
@@ -766,7 +799,7 @@ class MideaCloudDevice:
     ) -> None:
         await self.async_set(control)
         if hvac_mode is not None:
-            self._last_hvac_modes[item.key] = hvac_mode
+            self._remember_hvac_mode(item, hvac_mode)
 
     async def async_set_climate_temperature_range(
         self,
@@ -824,7 +857,18 @@ class MideaCloudDevice:
 
     def fan_preset_mode(self, item: FanField) -> str | None:
         """Return a fan's current preset."""
-        return self._match_modes(item.preset_modes)
+        if (key := item.preset_attribute) is None:
+            return self._match_modes(item.preset_modes)
+        if (value := self.get_value(key)) is None:
+            return None
+        return next(
+            (
+                preset
+                for preset, command in (item.preset_modes or {}).items()
+                if key in command and values_match(value, command[key])
+            ),
+            None,
+        )
 
     def fan_speeds(self, item: FanField) -> tuple[Command, ...]:
         """Return the speeds of the current preset, slowest first."""
@@ -894,7 +938,9 @@ class MideaCloudDevice:
     def _fan_preset(self, item: FanField, preset: str) -> dict[str, Any]:
         control = dict((item.preset_modes or {})[preset])
         speeds = speed_commands(item.preset_speeds.get(preset, ()))
-        if len(speeds) == 1:
+        if len(speeds) == 1 or (
+            speeds and not any(self._status_matches(speed) for speed in speeds)
+        ):
             control.update(speeds[0])
         return control
 
