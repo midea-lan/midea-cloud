@@ -70,6 +70,14 @@ RANGE_WITHOUT_TELEMETRY = replace(
     action_direction=None,
 )
 BARE = ClimateField(key="bare", hvac_modes={"off": {}})
+MODES_ONLY = ClimateField(
+    key="modes",
+    hvac_modes={
+        "off": {"mode": "off"},
+        "heat": {"mode": "heat"},
+        "cool": {"mode": "cool"},
+    },
+)
 
 
 async def test_climate_state(mocked: MockedCloud, meiju: MeijuCloud) -> None:
@@ -774,24 +782,33 @@ async def test_climate_power_without_key(
     controls: list[dict[str, str]],
 ) -> None:
     """Test a thermostat without a power key turns off and on through its modes."""
-    item = ClimateField(
-        key="modes",
-        hvac_modes={
-            "off": {"mode": "off"},
-            "heat": {"mode": "heat"},
-            "cool": {"mode": "cool"},
-        },
-    )
     device = await refreshed_device(
         mocked,
         meiju,
         status,
-        DeviceProfile(climates=(item,)),
+        DeviceProfile(climates=(MODES_ONLY,)),
     )
     mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
-    device.climate_hvac_mode(item)
 
-    await device.async_climate_turn_off(item)
-    await device.async_climate_turn_on(item)
+    await device.async_climate_turn_off(MODES_ONLY)
+    await device.async_climate_turn_on(MODES_ONLY)
 
     assert sent_controls(mocked) == controls
+
+
+async def test_climate_turn_on_keeps_reported_mode(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+) -> None:
+    """Test turning on a running thermostat without a power key keeps its mode."""
+    device = await refreshed_device(
+        mocked,
+        meiju,
+        {"mode": "cool"},
+        DeviceProfile(climates=(MODES_ONLY,)),
+    )
+    mocked.post(MEIJU_CONTROL, payload=reply())
+
+    await device.async_climate_turn_on(MODES_ONLY)
+
+    assert sent_controls(mocked) == [{"mode": "cool"}]

@@ -551,14 +551,18 @@ class MideaCloudDevice:
 
     def climate_hvac_mode(self, item: ClimateField) -> str:
         """Return a thermostat's operating mode."""
-        if (mode := self._match_modes(item.hvac_modes)) is not None:
-            self._remember_hvac_mode(item, mode)
+        if (mode := self._remember_reported_hvac_mode(item)) is not None:
             return mode
         # A mode change can briefly report an unmatched status while powered on.
         last = self._last_hvac_modes.get(item.key)
         if last not in (None, _MODE_OFF) and self._climate_power_is_on(item):
             return str(last)
         return _MODE_OFF
+
+    def _remember_reported_hvac_mode(self, item: ClimateField) -> str | None:
+        if (mode := self._match_modes(item.hvac_modes)) is not None:
+            self._remember_hvac_mode(item, mode)
+        return mode
 
     def _remember_hvac_mode(self, item: ClimateField, mode: str) -> None:
         self._last_hvac_modes[item.key] = mode
@@ -735,6 +739,7 @@ class MideaCloudDevice:
             await self._async_set_climate_on_off(item, item.power, on=True)
             return
         # Without a power key, the operating modes carry power.
+        self._remember_reported_hvac_mode(item)
         mode = self._active_hvac_modes.get(item.key) or next(
             (mode for mode in item.hvac_modes if mode != _MODE_OFF), None
         )
@@ -746,6 +751,7 @@ class MideaCloudDevice:
         if item.power is not None:
             await self._async_set_climate_on_off(item, item.power, on=False)
         elif _MODE_OFF in item.hvac_modes:
+            self._remember_reported_hvac_mode(item)
             await self.async_set_climate_hvac_mode(item, _MODE_OFF)
 
     async def async_set_climate_aux_heat(self, item: ClimateField, *, on: bool) -> None:
