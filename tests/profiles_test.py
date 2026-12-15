@@ -246,6 +246,16 @@ def test_profile_names_are_slugs(profile: DeviceProfile) -> None:
     assert [name for name in names if not SLUG.fullmatch(name)] == []
 
 
+@pytest.mark.parametrize("profile", PROFILE_VARIANTS)
+def test_profile_enum_sensors_have_no_state_class(profile: DeviceProfile) -> None:
+    """Test enum sensors have no state class, which HA rejects for them."""
+    assert [
+        item.key
+        for item in profile.sensors
+        if item.device_class == "enum" and item.state_class is not None
+    ] == []
+
+
 @pytest.mark.asyncio
 async def test_central_heating_queries(
     mocked: MockedCloud,

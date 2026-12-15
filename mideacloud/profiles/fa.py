@@ -26,7 +26,7 @@ FA_PROFILE = DeviceProfile(
         "area2_gear",
     ),
     sensors=(
-        SensorField(key="real_gear", device_class="enum", state_class="measurement"),
+        SensorField(key="real_gear", device_class="enum"),
         SensorField(
             key="dust_life_time",
             device_class="duration",
