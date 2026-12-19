@@ -58,9 +58,7 @@ B2_PROFILE = DeviceProfile(
         SensorField(
             key="weight", device_class="weight", unit="g", state_class="measurement"
         ),
-        SensorField(
-            key="people_number", device_class="data_rate", state_class="measurement"
-        ),
+        SensorField(key="people_number", state_class="measurement"),
         SensorField(key="steam_quantity", device_class="enum"),
         SensorField(key="totalstep", device_class="enum"),
         SensorField(key="stepnum", device_class="enum"),

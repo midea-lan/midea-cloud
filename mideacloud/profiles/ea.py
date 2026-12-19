@@ -57,13 +57,14 @@ EA_PROFILE = DeviceProfile(
         SelectField(
             key="mode",
             options={
-                "essence_rice": {"mode": "essence_rice", "work_status": "cooking"},
-                "porridge": {"mode": "gruel", "work_status": "cooking"},
-                "reheat_rice": {"mode": "heat_rice", "work_status": "cooking"},
-                "congee": {"mode": "boil_congee", "work_status": "cooking"},
-                "soup": {"mode": "cook_soup", "work_status": "cooking"},
-                "steam": {"mode": "stewing", "work_status": "cooking"},
+                "essence_rice": {"mode": "essence_rice"},
+                "porridge": {"mode": "gruel"},
+                "reheat_rice": {"mode": "heat_rice"},
+                "congee": {"mode": "boil_congee"},
+                "soup": {"mode": "cook_soup"},
+                "steam": {"mode": "stewing"},
             },
+            command={"work_status": "cooking"},
         ),
         SelectField(
             key="rice_type",

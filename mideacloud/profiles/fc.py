@@ -59,17 +59,10 @@ FC_PROFILE = DeviceProfile(
         SelectField(
             key="bias_gear",
             options={
-                "yoga_meditation": {
-                    "mode": "auto",
-                    "sub_mode": "denoise",
-                    "bias_gear": -20,
-                },
-                "indoor_conversation": {
-                    "mode": "auto",
-                    "sub_mode": "denoise",
-                    "bias_gear": -10,
-                },
+                "yoga_meditation": {"bias_gear": -20},
+                "indoor_conversation": {"bias_gear": -10},
             },
+            command={"mode": "auto", "sub_mode": "denoise"},
         ),
         SelectField(
             key="bright",

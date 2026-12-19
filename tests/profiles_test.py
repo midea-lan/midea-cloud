@@ -256,6 +256,32 @@ def test_profile_enum_sensors_have_no_state_class(profile: DeviceProfile) -> Non
     ] == []
 
 
+@pytest.mark.parametrize("profile", PROFILE_VARIANTS)
+def test_profile_number_commands_send_the_value(profile: DeviceProfile) -> None:
+    """Test number commands carry the chosen value."""
+    assert [
+        item.key
+        for item in profile.numbers
+        if item.command is not None and "{value}" not in item.command.values()
+    ] == []
+
+
+@pytest.mark.parametrize("profile", PROFILE_VARIANTS)
+def test_profile_select_options_match_on_distinct_values(
+    profile: DeviceProfile,
+) -> None:
+    """Test no select option matches on a value every option shares."""
+    shared = [
+        (item.key, key)
+        for item in profile.selects
+        if len(item.options) > 1
+        for key, value in next(iter(item.options.values())).items()
+        if all(option.get(key) == value for option in item.options.values())
+    ]
+
+    assert shared == []
+
+
 @pytest.mark.asyncio
 async def test_central_heating_queries(
     mocked: MockedCloud,

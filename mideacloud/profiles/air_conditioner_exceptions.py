@@ -464,12 +464,7 @@ _MODELS_22396961: ProfileExceptions = {
     ),
     "sensors": {
         "add": (
-            SensorField(
-                key="wind_speed_real",
-                device_class="wind_speed",
-                unit="%",
-                state_class="measurement",
-            ),
+            SensorField(key="wind_speed_real", unit="%", state_class="measurement"),
             SensorField(
                 key="total_elec_value",
                 device_class="energy",
@@ -2024,12 +2019,7 @@ AC_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     unit="kWh",
                     state_class="total_increasing",
                 ),
-                SensorField(
-                    key="wind_speed_real",
-                    device_class="wind_speed",
-                    unit="%",
-                    state_class="measurement",
-                ),
+                SensorField(key="wind_speed_real", unit="%", state_class="measurement"),
             ),
             "remove": ("real_time_power_value",),
         },
@@ -2336,9 +2326,7 @@ AC_EXCEPTIONS: dict[str, ProfileExceptions] = {
         "calculate": (),
         "sensors": {
             "add": (
-                SensorField(
-                    key="fresh_filter_time", device_class="percentage", unit="%"
-                ),
+                SensorField(key="fresh_filter_time", unit="%"),
                 SensorField(key="new_wind_humidity", device_class="humidity", unit="%"),
                 SensorField(
                     key="new_wind_outdoor_temperature",

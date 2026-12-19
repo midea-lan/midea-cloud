@@ -56,7 +56,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 SensorField(
                     key="keep_warm_time",
                     device_class="duration",
-                    unit="min",
+                    unit="h",
                     state_class="measurement",
                 ),
                 SensorField(
@@ -128,18 +128,8 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     device_class="battery",
                     unit="%",
                 ),
-                SensorField(
-                    key="in_tds",
-                    device_class="water",
-                    unit="mg/L",
-                    state_class="measurement",
-                ),
-                SensorField(
-                    key="out_tds",
-                    device_class="water",
-                    unit="mg/L",
-                    state_class="measurement",
-                ),
+                SensorField(key="in_tds", unit="mg/L", state_class="measurement"),
+                SensorField(key="out_tds", unit="mg/L", state_class="measurement"),
             ),
         },
         "binary_sensors": {
@@ -207,7 +197,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     step=1,
                     unit="°C",
                     translation_key="target_temperature",
-                    command={"heat_start": 1},
+                    command={"custom_temperature_1": "{value}", "heat_start": 1},
                 ),
                 NumberField(
                     key="keep_warm_time",
@@ -215,7 +205,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     max=24,
                     step=1,
                     unit="h",
-                    command={"keep_warm": "on"},
+                    command={"keep_warm_time": "{value}", "keep_warm": "on"},
                 ),
                 NumberField(key="quantify_21", min=500, max=5000, step=500, unit="mL"),
                 NumberField(key="quantify_22", min=500, max=5000, step=500, unit="mL"),
@@ -507,7 +497,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     key="all_water_consumption",
                     device_class="volume",
                     unit="L",
-                    state_class="measurement",
+                    state_class="total",
                     translation_key="water_consumption_big",
                 ),
                 SensorField(
@@ -522,7 +512,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 SensorField(
                     key="clean_interval_next_days_remaining",
                     device_class="duration",
-                    unit="D",
+                    unit="d",
                     state_class="measurement",
                 ),
             ),
@@ -558,18 +548,8 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
     "632009EN": {
         "sensors": {
             "add": (
-                SensorField(
-                    key="in_tds",
-                    device_class="water",
-                    unit="mg/L",
-                    state_class="measurement",
-                ),
-                SensorField(
-                    key="out_tds",
-                    device_class="water",
-                    unit="mg/L",
-                    state_class="measurement",
-                ),
+                SensorField(key="in_tds", unit="mg/L", state_class="measurement"),
+                SensorField(key="out_tds", unit="mg/L", state_class="measurement"),
                 SensorField(
                     key="life_1",
                     device_class="battery",
@@ -587,7 +567,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     key="water_consumption",
                     device_class="volume",
                     unit="mL",
-                    state_class="measurement",
+                    state_class="total",
                 ),
                 SensorField(
                     key="hot_pot_temperature",
@@ -630,18 +610,8 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
     "632009C6": {
         "sensors": {
             "add": (
-                SensorField(
-                    key="in_tds",
-                    device_class="water",
-                    unit="mg/L",
-                    state_class="measurement",
-                ),
-                SensorField(
-                    key="out_tds",
-                    device_class="water",
-                    unit="mg/L",
-                    state_class="measurement",
-                ),
+                SensorField(key="in_tds", unit="mg/L", state_class="measurement"),
+                SensorField(key="out_tds", unit="mg/L", state_class="measurement"),
                 SensorField(
                     key="life_1",
                     translation_key="life_ro",
@@ -903,7 +873,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 SensorField(
                     key="keep_warm_time",
                     device_class="duration",
-                    unit="min",
+                    unit="h",
                     state_class="measurement",
                 ),
                 SensorField(
@@ -975,18 +945,8 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     device_class="battery",
                     unit="%",
                 ),
-                SensorField(
-                    key="in_tds",
-                    device_class="water",
-                    unit="mg/L",
-                    state_class="measurement",
-                ),
-                SensorField(
-                    key="out_tds",
-                    device_class="water",
-                    unit="mg/L",
-                    state_class="measurement",
-                ),
+                SensorField(key="in_tds", unit="mg/L", state_class="measurement"),
+                SensorField(key="out_tds", unit="mg/L", state_class="measurement"),
             ),
         },
         "binary_sensors": {
@@ -1054,7 +1014,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     step=1,
                     unit="°C",
                     translation_key="target_temperature",
-                    command={"heat_start": 1},
+                    command={"custom_temperature_1": "{value}", "heat_start": 1},
                 ),
                 NumberField(
                     key="keep_warm_time",
@@ -1062,7 +1022,7 @@ ED_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     max=24,
                     step=1,
                     unit="h",
-                    command={"keep_warm": "on"},
+                    command={"keep_warm_time": "{value}", "keep_warm": "on"},
                 ),
                 NumberField(key="quantify_21", min=500, max=5000, step=500, unit="mL"),
                 NumberField(key="quantify_22", min=500, max=5000, step=500, unit="mL"),

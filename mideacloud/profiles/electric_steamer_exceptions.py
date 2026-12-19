@@ -74,21 +74,13 @@ B2_EXCEPTIONS: dict[str, ProfileExceptions] = {
         },
         "numbers": {
             "add": (
-                NumberField(
-                    key="temperature",
-                    min=0,
-                    max=100,
-                    step=5,
-                    unit="°C",
-                    device_class="enum",
-                ),
+                NumberField(key="temperature", min=0, max=100, step=5, unit="°C"),
                 NumberField(
                     key="steam_set",
                     min=0,
                     max=100,
                     step=5,
                     unit="%",
-                    device_class="enum",
                     translation_key="steam_quantity",
                 ),
                 NumberField(
