@@ -20,7 +20,7 @@ _MODELS_56011C99: ProfileExceptions = {
                 key="ud_swing_angle",
                 device_class="wind_direction",
                 unit="°",
-                state_class="measurement",
+                state_class="measurement_angle",
             ),
         ),
         "remove": ("ud_current_angle", "temperature_feedback"),
@@ -232,7 +232,7 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     key="ud_swing_angle",
                     device_class="wind_direction",
                     unit="°",
-                    state_class="measurement",
+                    state_class="measurement_angle",
                 ),
             ),
             "remove": ("ud_current_angle", "temperature_feedback"),
@@ -307,18 +307,14 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     unit="°C",
                     state_class="measurement",
                 ),
-                SensorField(
-                    key="water_feedback", device_class="enum", state_class="measurement"
-                ),
+                SensorField(key="water_feedback", device_class="enum"),
                 SensorField(
                     key="pm25",
                     device_class="pm25",
                     unit="μg/m³",
                     state_class="measurement",
                 ),
-                SensorField(
-                    key="ud_swing_angle", device_class="enum", state_class="measurement"
-                ),
+                SensorField(key="ud_swing_angle", device_class="enum"),
                 SensorField(
                     key="lr_diy_down_percent",
                     device_class="battery",
@@ -428,18 +424,14 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
                     unit="°C",
                     state_class="measurement",
                 ),
-                SensorField(
-                    key="water_feedback", device_class="enum", state_class="measurement"
-                ),
+                SensorField(key="water_feedback", device_class="enum"),
                 SensorField(
                     key="pm25",
                     device_class="pm25",
                     unit="μg/m³",
                     state_class="measurement",
                 ),
-                SensorField(
-                    key="ud_swing_angle", device_class="enum", state_class="measurement"
-                ),
+                SensorField(key="ud_swing_angle", device_class="enum"),
                 SensorField(
                     key="lr_diy_down_percent",
                     device_class="battery",
@@ -543,9 +535,7 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
             "ud_angle",
         ),
         "sensors": {
-            "add": (
-                SensorField(key="gear", device_class="enum", state_class="measurement"),
-            ),
+            "add": (SensorField(key="gear", device_class="enum"),),
             "remove": (
                 "dust_life_time",
                 "filter_life_time",
@@ -700,11 +690,7 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
     "5600119Z": {
         "centralized": (),
         "sensors": {
-            "add": (
-                SensorField(
-                    key="water_feedback", device_class="enum", state_class="measurement"
-                ),
-            ),
+            "add": (SensorField(key="water_feedback", device_class="enum"),),
             "remove": (
                 "real_gear",
                 "dust_life_time",

@@ -43,6 +43,10 @@ version = { attr = "mideacloud.version.__version__" }
 [tool.setuptools.packages.find]
 include = ["mideacloud*"]
 
+[tool.codespell]
+# A 0xDA wire value the appliance expects as spelled.
+ignore-words-list = "continus"
+
 [tool.pytest.ini_options]
 addopts = "-v -Wdefault --cov=mideacloud --cov-report=term-missing"
 testpaths = ["tests"]

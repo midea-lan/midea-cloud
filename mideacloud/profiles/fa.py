@@ -26,7 +26,7 @@ FA_PROFILE = DeviceProfile(
         "area2_gear",
     ),
     sensors=(
-        SensorField(key="real_gear", device_class="enum", state_class="measurement"),
+        SensorField(key="real_gear", device_class="enum"),
         SensorField(
             key="dust_life_time",
             device_class="duration",
@@ -43,14 +43,14 @@ FA_PROFILE = DeviceProfile(
             key="current_angle",
             device_class="wind_direction",
             unit="°",
-            state_class="measurement",
+            state_class="measurement_angle",
             translation_key="lr_current_angle",
         ),
         SensorField(
             key="ud_current_angle",
             device_class="wind_direction",
             unit="°",
-            state_class="measurement",
+            state_class="measurement_angle",
         ),
         SensorField(
             key="temperature_feedback",
