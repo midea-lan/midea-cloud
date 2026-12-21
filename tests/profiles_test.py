@@ -257,6 +257,37 @@ def test_profile_enum_sensors_have_no_state_class(profile: DeviceProfile) -> Non
 
 
 @pytest.mark.parametrize("profile", PROFILE_VARIANTS)
+def test_profile_selects_keep_commands_apart(profile: DeviceProfile) -> None:
+    """Test mode selects hold no operation commands that leave the mode as it is."""
+    mixed: list[tuple[str, str]] = []
+    for item in profile.selects:
+        status = item.status_attribute or item.status_key
+        if not any(status in option for option in item.options.values()):
+            continue
+        commands = [
+            next(iter(option))
+            for option in item.options.values()
+            if len(option) == 1 and status not in option
+        ]
+        mixed.extend(
+            (item.key, key) for key in set(commands) if commands.count(key) > 1
+        )
+
+    assert mixed == []
+
+
+@pytest.mark.parametrize("profile", PROFILE_VARIANTS)
+def test_profile_battery_sensors_report_a_battery(profile: DeviceProfile) -> None:
+    """Test only battery levels use the battery device class."""
+    assert [
+        item.key
+        for item in profile.sensors
+        if item.device_class == "battery"
+        and "battery" not in f"{item.key} {item.translation_key}"
+    ] == []
+
+
+@pytest.mark.parametrize("profile", PROFILE_VARIANTS)
 def test_profile_number_commands_send_the_value(profile: DeviceProfile) -> None:
     """Test number commands carry the chosen value."""
     assert [

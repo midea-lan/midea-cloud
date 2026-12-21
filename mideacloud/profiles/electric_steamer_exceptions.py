@@ -56,21 +56,23 @@ B2_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 SelectField(
                     key="work_mode",
                     options={
+                        "pure_steam": {"work_mode": "pure_steam"},
+                        "zymosis": {"work_mode": "zymosis"},
+                        "dry": {"work_mode": "dry"},
+                        "clean": {"work_mode": "scale_clean"},
+                        "auto_menu": {"work_mode": "auto_menu"},
+                        "custom": {"work_mode": "ff"},
+                    },
+                    command={"work_status": "start"},
+                ),
+                SelectField(
+                    key="work_status",
+                    options={
                         "stop": {"work_status": "standby"},
                         "pause": {"work_status": "pause"},
-                        "pure_steam": {
-                            "work_status": "start",
-                            "work_mode": "pure_steam",
-                        },
-                        "zymosis": {"work_status": "start", "work_mode": "zymosis"},
-                        "dry": {"work_status": "start", "work_mode": "dry"},
-                        "clean": {"work_status": "start", "work_mode": "scale_clean"},
-                        "auto_menu": {"work_status": "start", "work_mode": "auto_menu"},
-                        "custom": {"work_status": "start", "work_mode": "ff"},
                     },
                 ),
             ),
-            "remove": ("work_status",),
         },
         "numbers": {
             "add": (
@@ -158,77 +160,58 @@ B2_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 SelectField(
                     key="work_mode",
                     options={
+                        "steam_fish": {
+                            "work_mode": "steam_fish",
+                            "temperature": 100,
+                            "work_minute": 25,
+                        },
+                        "steam_ribs": {
+                            "work_mode": "steam_ribs",
+                            "temperature": 100,
+                            "work_minute": 25,
+                        },
+                        "steam_vegetables": {
+                            "work_mode": "steam_vegetables",
+                            "temperature": 100,
+                            "work_minute": 10,
+                        },
+                        "steam_rice": {
+                            "work_mode": "steam_rice",
+                            "temperature": 100,
+                            "work_minute": 35,
+                        },
+                        "keep_warm": {
+                            "work_mode": "steam_clean",
+                            "temperature": 50,
+                            "work_minute": 30,
+                        },
+                        "unfreeze": {
+                            "work_mode": "unfreeze",
+                            "temperature": 60,
+                            "work_minute": 30,
+                        },
+                        "pure_steam": {
+                            "work_mode": "pure_steam",
+                            "temperature": 100,
+                            "work_minute": 30,
+                        },
+                        "steam_clean": {
+                            "work_mode": "steam_clean",
+                            "temperature": 100,
+                            "work_minute": 30,
+                        },
+                    },
+                    command={"work_status": "work", "work_hour": 0, "work_second": 0},
+                ),
+                SelectField(
+                    key="work_status",
+                    options={
                         "start": {"work_status": "work"},
                         "stop": {"work_status": "standby"},
                         "pause": {"work_status": "pause"},
-                        "steam_fish": {
-                            "work_status": "work",
-                            "work_mode": "steam_fish",
-                            "temperature": 100,
-                            "work_hour": 0,
-                            "work_minute": 25,
-                            "work_second": 0,
-                        },
-                        "steam_ribs": {
-                            "work_status": "work",
-                            "work_mode": "steam_ribs",
-                            "temperature": 100,
-                            "work_hour": 0,
-                            "work_minute": 25,
-                            "work_second": 0,
-                        },
-                        "steam_vegetables": {
-                            "work_status": "work",
-                            "work_mode": "steam_vegetables",
-                            "temperature": 100,
-                            "work_hour": 0,
-                            "work_minute": 10,
-                            "work_second": 0,
-                        },
-                        "steam_rice": {
-                            "work_status": "work",
-                            "work_mode": "steam_rice",
-                            "temperature": 100,
-                            "work_hour": 0,
-                            "work_minute": 35,
-                            "work_second": 0,
-                        },
-                        "keep_warm": {
-                            "work_status": "work",
-                            "work_mode": "steam_clean",
-                            "temperature": 50,
-                            "work_hour": 0,
-                            "work_minute": 30,
-                            "work_second": 0,
-                        },
-                        "unfreeze": {
-                            "work_status": "work",
-                            "work_mode": "unfreeze",
-                            "temperature": 60,
-                            "work_hour": 0,
-                            "work_minute": 30,
-                            "work_second": 0,
-                        },
-                        "pure_steam": {
-                            "work_status": "work",
-                            "work_mode": "pure_steam",
-                            "temperature": 100,
-                            "work_hour": 0,
-                            "work_minute": 30,
-                            "work_second": 0,
-                        },
-                        "steam_clean": {
-                            "work_status": "work",
-                            "work_mode": "steam_clean",
-                            "temperature": 100,
-                            "work_hour": 0,
-                            "work_minute": 30,
-                            "work_second": 0,
-                        },
                     },
                 ),
             ),
-            "remove": ("work_status",),
         },
         "numbers": {
             "add": (

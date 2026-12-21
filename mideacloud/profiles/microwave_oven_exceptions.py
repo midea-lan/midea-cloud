@@ -63,9 +63,6 @@ B0_EXCEPTIONS: dict[str, ProfileExceptions] = {
                         },
                         "zymosis": {"work_mode": "auto_menu", "cloudmenuid": "997"},
                         "warm": {"work_mode": "auto_menu", "cloudmenuid": "998"},
-                        "stop": {"work_status": "standby"},
-                        "pause": {"work_status": "pause"},
-                        "work": {"work_status": "work"},
                         "none": {"work_mode": "ff"},
                     },
                 ),
@@ -83,6 +80,14 @@ B0_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 SelectField(
                     key="pre_heat",
                     options={"off": {"pre_heat": "off"}, "on": {"pre_heat": "on"}},
+                ),
+                SelectField(
+                    key="work_status",
+                    options={
+                        "stop": {"work_status": "standby"},
+                        "pause": {"work_status": "pause"},
+                        "work": {"work_status": "work"},
+                    },
                 ),
             ),
         },

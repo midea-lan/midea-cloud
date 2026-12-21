@@ -90,8 +90,6 @@ E1_PROFILE = DeviceProfile(
                 "power_off": {"work_status": "power_off"},
                 "power_on": {"work_status": "power_on"},
                 "cancel": {"work_status": "cancel"},
-                "pause": {"operator": "pause"},
-                "resume": {"operator": "start"},
             },
         ),
         SelectField(
@@ -112,6 +110,10 @@ E1_PROFILE = DeviceProfile(
                 "fruit_wash": {"mode": "fruit_wash"},
             },
             command={"work_status": "work"},
+        ),
+        SelectField(
+            key="operator",
+            options={"pause": {"operator": "pause"}, "resume": {"operator": "start"}},
         ),
     ),
 )

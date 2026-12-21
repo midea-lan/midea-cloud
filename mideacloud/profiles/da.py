@@ -33,9 +33,7 @@ DA_PROFILE = DeviceProfile(
             unit="min",
             state_class="measurement",
         ),
-        SensorField(
-            key="progress", device_class="battery", unit="%", state_class="measurement"
-        ),
+        SensorField(key="progress", unit="%", state_class="measurement"),
         SensorField(key="error_code", device_class="enum"),
     ),
     binary_sensors=(

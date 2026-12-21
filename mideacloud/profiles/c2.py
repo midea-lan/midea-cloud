@@ -9,14 +9,7 @@ from mideacloud.profiles.model import (
 )
 
 C2_PROFILE = DeviceProfile(
-    sensors=(
-        SensorField(
-            key="filter_use_per",
-            device_class="battery",
-            unit="%",
-            state_class="measurement",
-        ),
-    ),
+    sensors=(SensorField(key="filter_use_per", unit="%", state_class="measurement"),),
     binary_sensors=(BinarySensorField(key="on_seat", device_class="running"),),
     switches=(
         SwitchField(key="power", device_class="switch"),

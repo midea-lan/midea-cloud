@@ -26,12 +26,7 @@ D9_PROFILE = DeviceProfile(
             unit="min",
             state_class="measurement",
         ),
-        SensorField(
-            key="db_progress",
-            device_class="battery",
-            unit="%",
-            state_class="measurement",
-        ),
+        SensorField(key="db_progress", unit="%", state_class="measurement"),
         SensorField(
             key="db_running_status",
             device_class="enum",
@@ -137,7 +132,7 @@ D9_PROFILE = DeviceProfile(
                 "4_times": {"db_rinse_count": 4},
                 "5_times": {"db_rinse_count": 5},
             },
-            translation_key="soak_count",
+            translation_key="rinse_count",
         ),
         SelectField(
             key="db_dry",

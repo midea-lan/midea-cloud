@@ -316,28 +316,16 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 ),
                 SensorField(key="ud_swing_angle", device_class="enum"),
                 SensorField(
-                    key="lr_diy_down_percent",
-                    device_class="battery",
-                    unit="%",
-                    state_class="measurement",
+                    key="lr_diy_down_percent", unit="%", state_class="measurement"
                 ),
                 SensorField(
-                    key="lr_diy_up_percent",
-                    device_class="battery",
-                    unit="%",
-                    state_class="measurement",
+                    key="lr_diy_up_percent", unit="%", state_class="measurement"
                 ),
                 SensorField(
-                    key="ud_diy_down_percent",
-                    device_class="battery",
-                    unit="%",
-                    state_class="measurement",
+                    key="ud_diy_down_percent", unit="%", state_class="measurement"
                 ),
                 SensorField(
-                    key="ud_diy_up_percent",
-                    device_class="battery",
-                    unit="%",
-                    state_class="measurement",
+                    key="ud_diy_up_percent", unit="%", state_class="measurement"
                 ),
             ),
             "remove": ("current_angle", "ud_current_angle"),
@@ -433,28 +421,16 @@ FA_EXCEPTIONS: dict[str, ProfileExceptions] = {
                 ),
                 SensorField(key="ud_swing_angle", device_class="enum"),
                 SensorField(
-                    key="lr_diy_down_percent",
-                    device_class="battery",
-                    unit="%",
-                    state_class="measurement",
+                    key="lr_diy_down_percent", unit="%", state_class="measurement"
                 ),
                 SensorField(
-                    key="lr_diy_up_percent",
-                    device_class="battery",
-                    unit="%",
-                    state_class="measurement",
+                    key="lr_diy_up_percent", unit="%", state_class="measurement"
                 ),
                 SensorField(
-                    key="ud_diy_down_percent",
-                    device_class="battery",
-                    unit="%",
-                    state_class="measurement",
+                    key="ud_diy_down_percent", unit="%", state_class="measurement"
                 ),
                 SensorField(
-                    key="ud_diy_up_percent",
-                    device_class="battery",
-                    unit="%",
-                    state_class="measurement",
+                    key="ud_diy_up_percent", unit="%", state_class="measurement"
                 ),
             ),
             "remove": ("current_angle", "ud_current_angle"),

@@ -35,9 +35,7 @@ DB_PROFILE = DeviceProfile(
         ),
         SensorField(key="dryer", device_class="enum"),
         SensorField(key="remote_control_flag", device_class="enum"),
-        SensorField(
-            key="progress", device_class="battery", unit="%", state_class="measurement"
-        ),
+        SensorField(key="progress", unit="%", state_class="measurement"),
         SensorField(key="customize_machine_cycle", device_class="enum"),
         SensorField(key="detergent_global", device_class="enum"),
         SensorField(key="softener_global", device_class="enum"),
