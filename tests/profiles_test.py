@@ -39,6 +39,11 @@ FIELD_KINDS = (
     "locks",
     "climates",
     "fans",
+    "lights",
+    "covers",
+    "humidifiers",
+    "water_heaters",
+    "vacuums",
 )
 HVAC_MODES = {"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
 SLUG = re.compile(r"[a-z0-9_]+")
@@ -238,10 +243,25 @@ def test_profile_names_are_slugs(profile: DeviceProfile) -> None:
     names = [name for item in profile.selects for name in item.options]
     for climate in profile.climates:
         assert set(climate.hvac_modes or {}) <= HVAC_MODES
-        for modes in (climate.preset_modes, climate.fan_modes, climate.swing_modes):
+        for modes in (
+            climate.preset_modes,
+            climate.fan_modes,
+            climate.swing_modes,
+            *(climate.preset_fan_modes or {}).values(),
+            *(climate.preset_swing_modes or {}).values(),
+        ):
             names.extend(modes or {})
+        assert set((climate.preset_hvac_modes or {}).values()) <= HVAC_MODES
     for fan in profile.fans:
         names.extend(fan.preset_modes or {})
+    for light in profile.lights:
+        names.extend(light.effects or {})
+    for humidifier in profile.humidifiers:
+        names.extend(humidifier.modes or {})
+    for water_heater in profile.water_heaters:
+        names.extend(water_heater.operations or {})
+    for vacuum in profile.vacuums:
+        names.extend(vacuum.fan_speeds or {})
 
     assert [name for name in names if not SLUG.fullmatch(name)] == []
 
@@ -253,6 +273,16 @@ def test_profile_enum_sensors_have_no_state_class(profile: DeviceProfile) -> Non
         item.key
         for item in profile.sensors
         if item.device_class == "enum" and item.state_class is not None
+    ] == []
+
+
+@pytest.mark.parametrize("profile", PROFILE_VARIANTS)
+def test_profile_enum_sensors_have_no_unit(profile: DeviceProfile) -> None:
+    """Test enum sensors have no unit, which HA rejects for them."""
+    assert [
+        item.key
+        for item in profile.sensors
+        if item.device_class == "enum" and item.unit is not None
     ] == []
 
 
@@ -494,3 +524,53 @@ async def test_heat_pump_water_heater_presets(
 
     assert sent_controls(mocked) == [{"mode": "compatibilizing"}]
     assert device.profile.manufacturer == "Midea"
+
+
+@pytest.mark.parametrize(
+    ("status", "hvac_mode"),
+    [
+        pytest.param(
+            {"fan_power": "on", "fan_scene": "const_temperature"},
+            "auto",
+            id="constant_temperature",
+        ),
+        pytest.param(
+            {"fan_power": "off", "fan_scene": "const_temperature"},
+            "off",
+            id="fan_off",
+        ),
+        pytest.param(
+            {"fan_power": "on", "fan_scene": "fanmanual"},
+            "off",
+            id="manual",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_ceiling_fan_thermostat(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    status: dict[str, str],
+    hvac_mode: str,
+) -> None:
+    """Test the ceiling fan thermostat is its constant temperature scene."""
+    appliance = replace(APPLIANCE, appliance_type=0x13, sn8="79010863")
+    device = get_cloud_device(meiju, appliance)
+    assert isinstance(device, MideaCloudDevice)
+    thermostat = device.profile.climates[0]
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_STATUS, payload=reply(status))
+    mocked.post(MEIJU_STATUS, payload=reply(), repeat=len(device.profile.queries) - 1)
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
+    await device.async_refresh()
+
+    assert device.climate_hvac_mode(thermostat) == hvac_mode
+    await device.async_climate_turn_on(thermostat)
+    assert device.climate_hvac_mode(thermostat) == "auto"
+    await device.async_climate_turn_off(thermostat)
+    assert device.climate_hvac_mode(thermostat) == "off"
+
+    assert sent_controls(mocked) == [
+        {"fan_power": "on", "fan_scene": "const_temperature"},
+        {"fan_scene": "fanmanual"},
+    ]

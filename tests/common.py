@@ -44,6 +44,7 @@ class Request:
 
     headers: dict[str, str]
     body: dict[str, Any]
+    method: str = "POST"
 
 
 class _Response:
@@ -78,7 +79,7 @@ class _Response:
 
 
 class MockedCloud:
-    """Replies to ``ClientSession.post`` with queued per-URL responses."""
+    """Replies to ``ClientSession`` requests with queued per-URL responses."""
 
     def __init__(self) -> None:
         """Initialize the mocked cloud."""
@@ -109,8 +110,22 @@ class MockedCloud:
         **_kwargs: object,
     ) -> _Response:
         """Stand in for ``ClientSession.post``."""
+        return self._reply(url, Request(dict(headers), json.loads(data)))
+
+    def session_put(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str],
+        data: str,
+        **_kwargs: object,
+    ) -> _Response:
+        """Stand in for ``ClientSession.put``."""
+        return self._reply(url, Request(dict(headers), json.loads(data), "PUT"))
+
+    def _reply(self, url: str, request: Request) -> _Response:
         assert self._replies[url], f"Unexpected request to {url}"
-        self.requests[url].append(Request(dict(headers), json.loads(data)))
+        self.requests[url].append(request)
         return self._replies[url].popleft()
 
 

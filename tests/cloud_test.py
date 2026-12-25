@@ -225,6 +225,7 @@ async def test_meiju_login_and_list_appliances(
             smart_product_id="10001",
             category="AC",
             online=True,
+            home_id=str(TEST_HOME_ID),
         ),
         2: MideaCloudAppliance(
             appliance_code=2,
@@ -238,6 +239,7 @@ async def test_meiju_login_and_list_appliances(
             smart_product_id=None,
             category=None,
             online=False,
+            home_id="7",
         ),
     }
     assert [

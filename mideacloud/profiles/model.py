@@ -164,6 +164,10 @@ class ClimateField(Field):
     action_compressor: str | None = None
     action_fan: str | None = None
     action_direction: str | None = None
+    preset_target_temperatures: Mapping[str, str] | None = None
+    preset_fan_modes: Mapping[str, Mapping[str, Command]] | None = None
+    preset_swing_modes: Mapping[str, Mapping[str, Command]] | None = None
+    preset_hvac_modes: Mapping[str, str] | None = None
 
     @property
     def written_attributes(self) -> set[str]:
@@ -184,11 +188,14 @@ class ClimateField(Field):
             keys.add(self.target_temperature)
         elif self.target_temperature is not None:
             keys.update(self.target_temperature)
+        keys.update((self.preset_target_temperatures or {}).values())
         for modes in (
             self.hvac_modes,
             self.preset_modes,
             self.swing_modes,
             self.fan_modes,
+            *(self.preset_fan_modes or {}).values(),
+            *(self.preset_swing_modes or {}).values(),
         ):
             for command in (modes or {}).values():
                 keys.update(command)
@@ -251,6 +258,113 @@ class FanField(Field):
 
 
 @dataclass(frozen=True, kw_only=True)
+class LightField(Field):
+    """A light; brightness and color temperature are scaled from device ranges."""
+
+    power: str | None = None
+    rationale: tuple[Any, Any] | None = None
+    brightness: str | None = None
+    brightness_range: tuple[int, int] = (0, 255)
+    color_temp: str | None = None
+    color_temp_range: tuple[int, int] = (1, 100)
+    kelvin_range: tuple[int, int] = (2700, 6500)
+    effects: Mapping[str, Command] | None = None
+    command: Command | None = None
+
+    @property
+    def written_attributes(self) -> set[str]:
+        """Return the attributes the light writes."""
+        keys = {
+            key
+            for key in (self.power, self.brightness, self.color_temp)
+            if key is not None
+        }
+        for command in (*(self.effects or {}).values(), self.command or {}):
+            keys.update(command)
+        return keys
+
+
+@dataclass(frozen=True, kw_only=True)
+class CoverField(Field):
+    """A cover moved by writing a motion value, optionally to a position."""
+
+    open_value: Any = "open"
+    close_value: Any = "close"
+    stop_value: Any = "stop"
+    position: str | None = None
+    device_class: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class HumidifierField(Field):
+    """A humidifier or dehumidifier with a target humidity and modes."""
+
+    device_class: str = "humidifier"
+    power: str | None = None
+    target_humidity: str | None = None
+    current_humidity: str | None = None
+    min_humidity: float = 30
+    max_humidity: float = 80
+    target_humidity_step: float = 1
+    modes: Mapping[str, Command] | None = None
+
+    @property
+    def written_attributes(self) -> set[str]:
+        """Return the attributes the humidifier writes."""
+        keys = {key for key in (self.power, self.target_humidity) if key is not None}
+        for command in (self.modes or {}).values():
+            keys.update(command)
+        return keys
+
+
+@dataclass(frozen=True, kw_only=True)
+class WaterHeaterField(Field):
+    """A water heater; a str bound names the attribute holding it."""
+
+    power: str | None = None
+    operations: Mapping[str, Command] | None = None
+    current_temperature: str | None = None
+    target_temperature: str | None = None
+    min_temp: float | str = 30
+    max_temp: float | str = 75
+    precision: float = 1
+    unit_attribute: str | None = None
+
+    @property
+    def written_attributes(self) -> set[str]:
+        """Return the attributes the water heater writes."""
+        keys = {key for key in (self.power, self.target_temperature) if key is not None}
+        for command in (self.operations or {}).values():
+            keys.update(command)
+        return keys
+
+
+@dataclass(frozen=True, kw_only=True)
+class VacuumField(Field):
+    """A robot vacuum driven by writing action values to its control key."""
+
+    control: str | None = None
+    start_value: Any = "work"
+    stop_value: Any = "stop"
+    pause_value: Any = "pause"
+    return_value: Any = "charge"
+    fan_speeds: Mapping[str, Command] | None = None
+    fan_speed_command: Command | None = None
+    fan_speed_include_current: tuple[str, ...] = ()
+
+    @property
+    def written_attributes(self) -> set[str]:
+        """Return the attributes the vacuum writes."""
+        keys = {self.control} if self.control is not None else set()
+        for command in (
+            *(self.fan_speeds or {}).values(),
+            self.fan_speed_command or {},
+        ):
+            keys.update(command)
+        return keys
+
+
+@dataclass(frozen=True, kw_only=True)
 class DeviceProfile:
     """Everything the engine needs to read and control one appliance model."""
 
@@ -269,6 +383,11 @@ class DeviceProfile:
     locks: tuple[LockField, ...] = ()
     climates: tuple[ClimateField, ...] = ()
     fans: tuple[FanField, ...] = ()
+    lights: tuple[LightField, ...] = ()
+    covers: tuple[CoverField, ...] = ()
+    humidifiers: tuple[HumidifierField, ...] = ()
+    water_heaters: tuple[WaterHeaterField, ...] = ()
+    vacuums: tuple[VacuumField, ...] = ()
 
     @property
     def default_values(self) -> dict[str, Any]:
@@ -298,6 +417,11 @@ class DeviceProfile:
             *self.locks,
             *self.climates,
             *self.fans,
+            *self.lights,
+            *self.covers,
+            *self.humidifiers,
+            *self.water_heaters,
+            *self.vacuums,
         )
         for item in fields:
             keys.update((item.key, item.status_key))
@@ -314,9 +438,25 @@ class DeviceProfile:
             keys.update(command or ())
         for switch in self.switches:
             keys.update((*switch.also_set, *switch.merge_attributes))
-        composites: tuple[ClimateField | FanField, ...] = (*self.climates, *self.fans)
+        composites: tuple[
+            ClimateField
+            | FanField
+            | LightField
+            | HumidifierField
+            | WaterHeaterField
+            | VacuumField,
+            ...,
+        ] = (
+            *self.climates,
+            *self.fans,
+            *self.lights,
+            *self.humidifiers,
+            *self.water_heaters,
+            *self.vacuums,
+        )
         for composite in composites:
             keys.update(composite.written_attributes)
+        keys.update(item.position for item in self.covers if item.position)
         return frozenset(keys)
 
 
@@ -345,6 +485,11 @@ class ProfileExceptions(TypedDict, total=False):
     locks: FieldChanges[LockField]
     climates: FieldChanges[ClimateField]
     fans: FieldChanges[FanField]
+    lights: FieldChanges[LightField]
+    covers: FieldChanges[CoverField]
+    humidifiers: FieldChanges[HumidifierField]
+    water_heaters: FieldChanges[WaterHeaterField]
+    vacuums: FieldChanges[VacuumField]
 
 
 _FIELD_KINDS = (
@@ -357,6 +502,11 @@ _FIELD_KINDS = (
     "locks",
     "climates",
     "fans",
+    "lights",
+    "covers",
+    "humidifiers",
+    "water_heaters",
+    "vacuums",
 )
 _PROFILE_SETTINGS = (
     "rationale",

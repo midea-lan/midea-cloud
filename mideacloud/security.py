@@ -74,6 +74,10 @@ class CloudSecurity:
         """Decrypt with the session key."""
         return self._decrypt(data, self._session_key(), self._aes_iv)
 
+    def aes_encrypt(self, data: bytes) -> bytes:
+        """Encrypt with the session key."""
+        return self._encrypt(data, self._session_key(), self._aes_iv)
+
     def aes_encrypt_with_fixed_key(self, data: bytes) -> bytes:
         """Encrypt with the cloud fixed key."""
         return self._encrypt(data, self._fixed_key, self._fixed_iv)

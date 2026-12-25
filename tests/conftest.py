@@ -19,8 +19,8 @@ def mocked() -> MockedCloud:
 
 @pytest.fixture
 def session(mocked: MockedCloud) -> Mock:
-    """Return an aiohttp session posting to the mocked cloud."""
-    return Mock(spec=ClientSession, post=mocked.session_post)
+    """Return an aiohttp session sending to the mocked cloud."""
+    return Mock(spec=ClientSession, post=mocked.session_post, put=mocked.session_put)
 
 
 @pytest.fixture

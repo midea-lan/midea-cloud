@@ -5,8 +5,10 @@ import base64
 import json
 import logging
 import time
+import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from secrets import token_hex
 from typing import Any, cast
@@ -60,6 +62,16 @@ def _home_ids(reply: dict[str, Any]) -> list[Any]:
     return [home["homegroupId"] for home in reply.get("homeList") or []]
 
 
+_GATEWAY_NODE_TYPE = "0x21"
+
+
+def _gateway_node_attributes(reply: dict[str, Any]) -> dict[str, Any]:
+    for appliance in reply.get("appliances") or []:
+        if appliance["type"] == _GATEWAY_NODE_TYPE and "extraData" in appliance:
+            return dict(appliance["extraData"].get("attr") or {})
+    return {}
+
+
 class MideaCloud(ABC):
     """Base Midea cloud client."""
 
@@ -99,19 +111,20 @@ class MideaCloud(ABC):
         data: dict[str, Any],
         *,
         authenticated: bool = True,
+        put: bool = False,
     ) -> dict[str, Any]:
         """Send a request, logging in again once if the access token expired."""
         if authenticated and self._access_token is None:
             await self._ensure_login(None)
         token = self._access_token
         try:
-            return await self._send_request(endpoint, data)
+            return await self._send_request(endpoint, data, put=put)
         except MideaCloudApiError as err:
             if not authenticated or err.code not in TOKEN_INVALID_CODES:
                 raise
         _LOGGER.debug("Midea cloud access token expired, logging in again")
         await self._ensure_login(token)
-        return await self._send_request(endpoint, data)
+        return await self._send_request(endpoint, data, put=put)
 
     async def _ensure_login(self, expired_token: str | None) -> None:
         async with self._login_lock:
@@ -124,6 +137,8 @@ class MideaCloud(ABC):
         self,
         endpoint: str,
         data: dict[str, Any],
+        *,
+        put: bool = False,
     ) -> dict[str, Any]:
         data.setdefault("reqId", token_hex(16))
         data.setdefault("stamp", _stamp())
@@ -138,8 +153,9 @@ class MideaCloud(ABC):
         }
         if self._access_token is not None:
             headers["accesstoken"] = self._access_token
+        request = self._session.put if put else self._session.post
         try:
-            async with self._session.post(
+            async with request(
                 self._api_url + endpoint,
                 headers=headers,
                 data=body,
@@ -315,7 +331,9 @@ class MeijuCloud(MideaCloud):
                 "/v1/appliance/home/list/get",
                 {"homegroupId": home_id},
             )
-            appliances |= self._parse_list_reply(self._home_appliances, response)
+            home_appliances = self._parse_list_reply(self._home_appliances, response)
+            for code, appliance in home_appliances.items():
+                appliances[code] = replace(appliance, home_id=str(home_id))
         return appliances
 
     def _home_appliances(
@@ -329,6 +347,82 @@ class MeijuCloud(MideaCloud):
                     parsed = self._parse_appliance(appliance)
                     appliances[parsed.appliance_code] = parsed
         return appliances
+
+    async def get_gateway_node_status(
+        self,
+        appliance: MideaCloudAppliance,
+    ) -> dict[str, Any]:
+        """Return what the aggregator reports for a 0x21 gateway node.
+
+        Central air conditioners and switch panels behind a gateway have no Lua
+        codec; their state comes from the aggregator.
+        """
+        reply = await self._api_request(
+            "/api/v1/aggregator/appliances",
+            {
+                "entities": ["endlist", "tips"],
+                "appliances": [
+                    {"id": str(appliance.appliance_code), "type": _GATEWAY_NODE_TYPE},
+                ],
+            },
+        )
+        return self._parse_list_reply(_gateway_node_attributes, reply)
+
+    async def send_central_ac_control(
+        self,
+        appliance: MideaCloudAppliance,
+        node: Mapping[str, Any],
+        control: Mapping[str, Any],
+    ) -> None:
+        """Send a control to a central air conditioner through its gateway."""
+        gateway = str(node["masterId"])
+        node_id = str(node["nodeid"])
+        order = {
+            "applianceCode": gateway,
+            "modelId": node["modelid"],
+            "topic": "/subdevice/multicontrol",
+            "command": {
+                "nodeid": node_id,
+                "acattri_ctrl": {
+                    "nodeid": node_id,
+                    "modelid": node["modelid"],
+                    "type": int(node["idType"]),
+                    "aclist_data": node_id[-2:],
+                    "event": dict(control),
+                },
+            },
+            "msgId": uuid.uuid4().hex,
+        }
+        await self._api_request(
+            "/v1/gateway/transport/send",
+            {
+                "applianceCode": gateway,
+                "order": self._security.aes_encrypt(
+                    json.dumps(order).encode(),
+                ).hex(),
+                "homegroupId": appliance.home_id,
+            },
+        )
+
+    async def send_switch_control(
+        self,
+        node: Mapping[str, Any],
+        endpoint: int,
+        *,
+        on: bool,
+    ) -> None:
+        """Switch one endpoint of a switch panel behind a gateway."""
+        gateway = str(node["masterId"])
+        await self._api_request(
+            f"/v1/appliance/operation/controlPanelFour/{gateway}",
+            {
+                "msgId": uuid.uuid4().hex,
+                "deviceControlList": [{"endPoint": endpoint, "attribute": int(on)}],
+                "deviceId": gateway,
+                "nodeId": str(node["nodeid"]),
+            },
+            put=True,
+        )
 
     def _parse_appliance(self, appliance: dict[str, Any]) -> MideaCloudAppliance:
         sn8 = appliance.get("sn8") or DEFAULT_SN8
