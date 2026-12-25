@@ -812,3 +812,142 @@ async def test_climate_turn_on_keeps_reported_mode(
     await device.async_climate_turn_on(MODES_ONLY)
 
     assert sent_controls(mocked) == [{"mode": "cool"}]
+
+
+BATH_HEATER = ClimateField(
+    key="bath_heater",
+    hvac_modes={"off": {"mode": "close_all"}},
+    preset_modes={
+        "close": {"mode": "close_all"},
+        "heating": {"mode": "heating"},
+        "ventilation": {"mode": "ventilation"},
+    },
+    preset_target_temperatures={"heating": "heating_temperature"},
+    preset_fan_modes={"ventilation": {"low": {"speed": "29"}, "high": {"speed": "83"}}},
+    preset_swing_modes={"heating": {"swing": {"direction": "253"}}},
+    preset_hvac_modes={"close": "off", "heating": "heat"},
+)
+
+
+@pytest.mark.parametrize(
+    ("status", "hvac_mode", "target", "fan_mode", "swing_mode"),
+    [
+        pytest.param(
+            {"mode": "heating", "heating_temperature": "38", "direction": 253},
+            "heat",
+            38,
+            None,
+            "swing",
+            id="heating",
+        ),
+        pytest.param(
+            {"mode": "ventilation", "heating_temperature": 38, "speed": "83"},
+            "auto",
+            None,
+            "high",
+            None,
+            id="ventilation",
+        ),
+        pytest.param({"mode": "close_all"}, "off", None, None, None, id="closed"),
+        pytest.param({"mode": "unknown"}, "auto", None, None, None, id="unknown"),
+    ],
+)
+async def test_climate_preset_settings(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    status: dict[str, Any],
+    hvac_mode: str,
+    target: float | None,
+    fan_mode: str | None,
+    swing_mode: str | None,
+) -> None:
+    """Test a thermostat whose preset picks its target, fan and swing modes."""
+    device = await refreshed_device(mocked, meiju, status)
+
+    assert device.climate_hvac_mode(BATH_HEATER) == hvac_mode
+    assert device.climate_target_temperature(BATH_HEATER) == target
+    assert device.climate_fan_mode(BATH_HEATER) == fan_mode
+    assert device.climate_swing_mode(BATH_HEATER) == swing_mode
+
+
+@pytest.mark.parametrize(
+    ("status", "method", "args", "controls"),
+    [
+        pytest.param(
+            {"mode": "heating"},
+            "async_set_climate_temperature",
+            (39.6,),
+            [{"heating_temperature": 39}],
+            id="preset_target",
+        ),
+        pytest.param(
+            {"mode": "ventilation"},
+            "async_set_climate_temperature",
+            (39,),
+            [],
+            id="preset_without_target",
+        ),
+        pytest.param(
+            {"mode": "ventilation"},
+            "async_set_climate_fan_mode",
+            ("low",),
+            [{"speed": "29"}],
+            id="preset_fan_mode",
+        ),
+        pytest.param(
+            {"mode": "heating"},
+            "async_set_climate_fan_mode",
+            ("low",),
+            [],
+            id="preset_without_fan_modes",
+        ),
+        pytest.param(
+            {"mode": "heating"},
+            "async_set_climate_swing_mode",
+            ("swing",),
+            [{"direction": "253"}],
+            id="preset_swing_mode",
+        ),
+        pytest.param(
+            {"mode": "ventilation"},
+            "async_set_climate_swing_mode",
+            ("swing",),
+            [],
+            id="preset_without_swing_modes",
+        ),
+        pytest.param(
+            {"mode": "heating"},
+            "async_set_climate_hvac_mode",
+            ("heat",),
+            [],
+            id="reported_only_hvac_mode",
+        ),
+        pytest.param(
+            {"mode": "heating"},
+            "async_climate_turn_off",
+            (),
+            [{"mode": "close_all"}],
+            id="turn_off",
+        ),
+    ],
+)
+async def test_climate_preset_controls(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    status: dict[str, Any],
+    method: str,
+    args: tuple[Any, ...],
+    controls: list[dict[str, Any]],
+) -> None:
+    """Test controls of a thermostat whose preset picks its settings."""
+    device = await refreshed_device(
+        mocked,
+        meiju,
+        status,
+        DeviceProfile(climates=(BATH_HEATER,)),
+    )
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=max(len(controls), 1))
+
+    await getattr(device, method)(BATH_HEATER, *args)
+
+    assert sent_controls(mocked) == controls
