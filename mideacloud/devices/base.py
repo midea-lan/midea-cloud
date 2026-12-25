@@ -16,10 +16,13 @@ from mideacloud.profiles.model import (
     Calculation,
     ClimateField,
     Command,
+    CoverField,
     DeviceProfile,
     EqualCondition,
     FanField,
     Field,
+    HumidifierField,
+    LightField,
     LockField,
     NotCondition,
     NumberField,
@@ -130,6 +133,7 @@ _MODE_AUTO = "auto"
 _MODE_DRY = "dry"
 _MODE_FAN_ONLY = "fan_only"
 _PRESET_NONE = "none"
+_BRIGHTNESS_RANGE = (0, 255)
 
 
 class ClimateAction(StrEnum):
@@ -143,6 +147,16 @@ class ClimateAction(StrEnum):
     IDLE = "idle"
 
 
+class HumidifierAction(StrEnum):
+    """What a humidifier is currently doing."""
+
+    OFF = "off"
+    HUMIDIFYING = "humidifying"
+    DRYING = "drying"
+    IDLE = "idle"
+
+
+_DEHUMIDIFIER = "dehumidifier"
 _MODE_ACTIONS = {
     _MODE_OFF: ClimateAction.OFF,
     _MODE_FAN_ONLY: ClimateAction.FAN,
@@ -1003,6 +1017,196 @@ class MideaCloudDevice:
         if item.directions is not None:
             await self.async_set(item.directions[direction])
 
+    def light_is_on(self, item: LightField) -> bool | None:
+        """Return whether a light is on."""
+        if item.power is None:
+            return None
+        return self._is_on(item.power, None)
+
+    def light_brightness(self, item: LightField) -> int | None:
+        """Return a light's brightness, 1-255."""
+        if item.brightness is None:
+            return None
+        value = as_float(self.get_value(item.brightness))
+        if value is None:
+            return None
+        return max(1, _rescale(value, item.brightness_range, _BRIGHTNESS_RANGE))
+
+    def light_color_temp_kelvin(self, item: LightField) -> int | None:
+        """Return a light's color temperature in kelvin."""
+        if item.color_temp is None:
+            return None
+        value = as_float(self.get_value(item.color_temp))
+        if value is None:
+            return None
+        return _rescale(value, item.color_temp_range, item.kelvin_range)
+
+    def light_effect(self, item: LightField) -> str | None:
+        """Return a light's current effect."""
+        return self._match_modes(item.effects)
+
+    def _light_control(
+        self,
+        item: LightField,
+        brightness: int | None,
+        color_temp_kelvin: int | None,
+        effect: str | None,
+    ) -> dict[str, Any]:
+        control = dict((item.effects or {})[effect]) if effect is not None else {}
+        if brightness is not None and item.brightness is not None:
+            control[item.brightness] = _rescale(
+                brightness,
+                _BRIGHTNESS_RANGE,
+                item.brightness_range,
+            )
+        if color_temp_kelvin is not None and item.color_temp is not None:
+            control[item.color_temp] = str(
+                _rescale(color_temp_kelvin, item.kelvin_range, item.color_temp_range),
+            )
+        return control
+
+    async def async_light_turn_on(
+        self,
+        item: LightField,
+        brightness: int | None = None,
+        color_temp_kelvin: int | None = None,
+        effect: str | None = None,
+    ) -> None:
+        """Turn a light on, optionally setting brightness, color or effect."""
+        control = self._light_control(item, brightness, color_temp_kelvin, effect)
+        command = item.command or {}
+        # A pending turn-off must land before the power state is checked.
+        async with self._set_lock:
+            if item.power is not None:
+                on = self._wire_on_off(item.power, None, on=True)
+                if not self.light_is_on(item):
+                    # Some Lua codecs accept power only in a control of its own.
+                    await self._async_set({**command, item.power: on})
+                elif not control:
+                    control[item.power] = on
+            if not control:
+                return
+            if item.brightness in control and item.color_temp in control:
+                # Brightness and color temperature are exclusive controls as well.
+                color_temp = control.pop(item.color_temp)
+                await self._async_set({**command, item.color_temp: color_temp})
+            await self._async_set({**command, **control})
+
+    async def async_light_turn_off(self, item: LightField) -> None:
+        """Turn a light off."""
+        if item.power is not None:
+            off = self._wire_on_off(item.power, None, on=False)
+            await self.async_set({**(item.command or {}), item.power: off})
+
+    def _cover_motion_is(self, item: CoverField, expected: object) -> bool:
+        value = self.get_value(item.status_key)
+        return value is not None and values_match(value, expected)
+
+    def cover_position(self, item: CoverField) -> int | None:
+        """Return a cover's position, 0 being closed."""
+        if item.position is None:
+            return None
+        value = as_float(self.get_value(item.position))
+        return None if value is None else int(value)
+
+    def cover_is_closed(self, item: CoverField) -> bool | None:
+        """Return whether a cover is closed, if known."""
+        if (position := self.cover_position(item)) is not None:
+            return position == 0
+        return False if self._cover_motion_is(item, item.stop_value) else None
+
+    def cover_is_opening(self, item: CoverField) -> bool:
+        """Return whether a cover is opening."""
+        return self._cover_motion_is(item, item.open_value)
+
+    def cover_is_closing(self, item: CoverField) -> bool:
+        """Return whether a cover is closing."""
+        return self._cover_motion_is(item, item.close_value)
+
+    async def async_open_cover(self, item: CoverField) -> None:
+        """Open a cover."""
+        await self.async_set({item.status_key: item.open_value})
+
+    async def async_close_cover(self, item: CoverField) -> None:
+        """Close a cover."""
+        await self.async_set({item.status_key: item.close_value})
+
+    async def async_stop_cover(self, item: CoverField) -> None:
+        """Stop a cover."""
+        await self.async_set({item.status_key: item.stop_value})
+
+    async def async_set_cover_position(self, item: CoverField, position: int) -> None:
+        """Move a cover to a position."""
+        if item.position is not None:
+            await self.async_set({item.position: position})
+
+    def humidifier_is_on(self, item: HumidifierField) -> bool | None:
+        """Return whether a humidifier is on."""
+        if item.power is None:
+            return None
+        return self._is_on(item.power, None)
+
+    def humidifier_current_humidity(self, item: HumidifierField) -> float | None:
+        """Return the measured humidity."""
+        return self._measurement(item.current_humidity)
+
+    def humidifier_target_humidity(self, item: HumidifierField) -> float | None:
+        """Return the target humidity."""
+        return self._measurement(item.target_humidity)
+
+    def humidifier_mode(self, item: HumidifierField) -> str | None:
+        """Return a humidifier's current mode."""
+        return self._match_modes(item.modes)
+
+    def humidifier_action(self, item: HumidifierField) -> HumidifierAction:
+        """Return what a humidifier is currently doing."""
+        if not self.humidifier_is_on(item):
+            return HumidifierAction.OFF
+        current = self.humidifier_current_humidity(item)
+        target = self.humidifier_target_humidity(item)
+        if current is None or target is None:
+            return HumidifierAction.IDLE
+        if item.device_class == _DEHUMIDIFIER:
+            return (
+                HumidifierAction.DRYING if current > target else HumidifierAction.IDLE
+            )
+        return (
+            HumidifierAction.HUMIDIFYING if current < target else HumidifierAction.IDLE
+        )
+
+    async def _async_set_humidifier_power(
+        self,
+        item: HumidifierField,
+        *,
+        on: bool,
+    ) -> None:
+        if item.power is not None:
+            await self.async_set(
+                {item.power: self._wire_on_off(item.power, None, on=on)}
+            )
+
+    async def async_humidifier_turn_on(self, item: HumidifierField) -> None:
+        """Turn a humidifier on."""
+        await self._async_set_humidifier_power(item, on=True)
+
+    async def async_humidifier_turn_off(self, item: HumidifierField) -> None:
+        """Turn a humidifier off."""
+        await self._async_set_humidifier_power(item, on=False)
+
+    async def async_set_humidifier_humidity(
+        self,
+        item: HumidifierField,
+        humidity: int,
+    ) -> None:
+        """Set the target humidity."""
+        if item.target_humidity is not None:
+            await self.async_set({item.target_humidity: humidity})
+
+    async def async_set_humidifier_mode(self, item: HumidifierField, mode: str) -> None:
+        """Set a humidifier's mode."""
+        if item.modes is not None:
+            await self.async_set(item.modes[mode])
+
     def number_value(self, item: NumberField) -> float | None:
         """Return a number's value."""
         value = self.get_value(item.status_key)
@@ -1071,6 +1275,15 @@ def _select_value_matches(value: object, expected: object) -> bool:
         value_float, expected_float = as_float(value), as_float(expected)
         return value_float is not None and value_float == expected_float
     return value == expected
+
+
+def _rescale(value: float, source: tuple[int, int], target: tuple[int, int]) -> int:
+    """Map a value from one range onto another, keeping it inside the target."""
+    (low, high), (start, end) = source, target
+    if high <= low:
+        return start
+    scaled = round(start + (value - low) * (end - start) / (high - low))
+    return max(start, min(end, scaled))
 
 
 def _number_wire(value: float, step: float) -> str:

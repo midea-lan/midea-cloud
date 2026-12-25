@@ -39,6 +39,9 @@ FIELD_KINDS = (
     "locks",
     "climates",
     "fans",
+    "lights",
+    "covers",
+    "humidifiers",
 )
 HVAC_MODES = {"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
 SLUG = re.compile(r"[a-z0-9_]+")
@@ -242,6 +245,10 @@ def test_profile_names_are_slugs(profile: DeviceProfile) -> None:
             names.extend(modes or {})
     for fan in profile.fans:
         names.extend(fan.preset_modes or {})
+    for light in profile.lights:
+        names.extend(light.effects or {})
+    for humidifier in profile.humidifiers:
+        names.extend(humidifier.modes or {})
 
     assert [name for name in names if not SLUG.fullmatch(name)] == []
 
@@ -494,3 +501,53 @@ async def test_heat_pump_water_heater_presets(
 
     assert sent_controls(mocked) == [{"mode": "compatibilizing"}]
     assert device.profile.manufacturer == "Midea"
+
+
+@pytest.mark.parametrize(
+    ("status", "hvac_mode"),
+    [
+        pytest.param(
+            {"fan_power": "on", "fan_scene": "const_temperature"},
+            "auto",
+            id="constant_temperature",
+        ),
+        pytest.param(
+            {"fan_power": "off", "fan_scene": "const_temperature"},
+            "off",
+            id="fan_off",
+        ),
+        pytest.param(
+            {"fan_power": "on", "fan_scene": "fanmanual"},
+            "off",
+            id="manual",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_ceiling_fan_thermostat(
+    mocked: MockedCloud,
+    meiju: MeijuCloud,
+    status: dict[str, str],
+    hvac_mode: str,
+) -> None:
+    """Test the ceiling fan thermostat is its constant temperature scene."""
+    appliance = replace(APPLIANCE, appliance_type=0x13, sn8="79010863")
+    device = get_cloud_device(meiju, appliance)
+    assert isinstance(device, MideaCloudDevice)
+    thermostat = device.profile.climates[0]
+    mock_meiju_login(mocked)
+    mocked.post(MEIJU_STATUS, payload=reply(status))
+    mocked.post(MEIJU_STATUS, payload=reply(), repeat=len(device.profile.queries) - 1)
+    mocked.post(MEIJU_CONTROL, payload=reply(), repeat=2)
+    await device.async_refresh()
+
+    assert device.climate_hvac_mode(thermostat) == hvac_mode
+    await device.async_climate_turn_on(thermostat)
+    assert device.climate_hvac_mode(thermostat) == "auto"
+    await device.async_climate_turn_off(thermostat)
+    assert device.climate_hvac_mode(thermostat) == "off"
+
+    assert sent_controls(mocked) == [
+        {"fan_power": "on", "fan_scene": "const_temperature"},
+        {"fan_scene": "fanmanual"},
+    ]
