@@ -251,6 +251,43 @@ class FanField(Field):
 
 
 @dataclass(frozen=True, kw_only=True)
+class LightField(Field):
+    """A light; brightness and color temperature are scaled from device ranges."""
+
+    power: str | None = None
+    brightness: str | None = None
+    brightness_range: tuple[int, int] = (0, 255)
+    color_temp: str | None = None
+    color_temp_range: tuple[int, int] = (1, 100)
+    kelvin_range: tuple[int, int] = (2700, 6500)
+    effects: Mapping[str, Command] | None = None
+    command: Command | None = None
+
+    @property
+    def written_attributes(self) -> set[str]:
+        """Return the attributes the light writes."""
+        keys = {
+            key
+            for key in (self.power, self.brightness, self.color_temp)
+            if key is not None
+        }
+        for command in (*(self.effects or {}).values(), self.command or {}):
+            keys.update(command)
+        return keys
+
+
+@dataclass(frozen=True, kw_only=True)
+class CoverField(Field):
+    """A cover moved by writing a motion value, optionally to a position."""
+
+    open_value: Any = "open"
+    close_value: Any = "close"
+    stop_value: Any = "stop"
+    position: str | None = None
+    device_class: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
 class DeviceProfile:
     """Everything the engine needs to read and control one appliance model."""
 
@@ -269,6 +306,8 @@ class DeviceProfile:
     locks: tuple[LockField, ...] = ()
     climates: tuple[ClimateField, ...] = ()
     fans: tuple[FanField, ...] = ()
+    lights: tuple[LightField, ...] = ()
+    covers: tuple[CoverField, ...] = ()
 
     @property
     def default_values(self) -> dict[str, Any]:
@@ -298,6 +337,8 @@ class DeviceProfile:
             *self.locks,
             *self.climates,
             *self.fans,
+            *self.lights,
+            *self.covers,
         )
         for item in fields:
             keys.update((item.key, item.status_key))
@@ -314,9 +355,14 @@ class DeviceProfile:
             keys.update(command or ())
         for switch in self.switches:
             keys.update((*switch.also_set, *switch.merge_attributes))
-        composites: tuple[ClimateField | FanField, ...] = (*self.climates, *self.fans)
+        composites: tuple[ClimateField | FanField | LightField, ...] = (
+            *self.climates,
+            *self.fans,
+            *self.lights,
+        )
         for composite in composites:
             keys.update(composite.written_attributes)
+        keys.update(item.position for item in self.covers if item.position)
         return frozenset(keys)
 
 
@@ -345,6 +391,8 @@ class ProfileExceptions(TypedDict, total=False):
     locks: FieldChanges[LockField]
     climates: FieldChanges[ClimateField]
     fans: FieldChanges[FanField]
+    lights: FieldChanges[LightField]
+    covers: FieldChanges[CoverField]
 
 
 _FIELD_KINDS = (
@@ -357,6 +405,8 @@ _FIELD_KINDS = (
     "locks",
     "climates",
     "fans",
+    "lights",
+    "covers",
 )
 _PROFILE_SETTINGS = (
     "rationale",

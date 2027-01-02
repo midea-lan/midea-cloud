@@ -57,6 +57,8 @@ from .heater_exceptions import FB_EXCEPTIONS
 from .ice_maker_exceptions import X5D_EXCEPTIONS
 from .induction_cooker_exceptions import E7_EXCEPTIONS
 from .integrated_stove_exceptions import X9C_EXCEPTIONS
+from .laundry_rack_exceptions import X17_EXCEPTIONS
+from .light_exceptions import X13_EXCEPTIONS
 from .microwave_oven_exceptions import B0_EXCEPTIONS
 from .microwave_steam_oven_exceptions import BF_EXCEPTIONS
 from .model import (
@@ -64,11 +66,13 @@ from .model import (
     ButtonField,
     Calculation,
     ClimateField,
+    CoverField,
     DeviceProfile,
     EqualCondition,
     FanField,
     Field,
     FieldChanges,
+    LightField,
     LockField,
     NotCondition,
     NumberField,
@@ -96,12 +100,16 @@ from .x3d import X3D_PROFILE
 from .x5d import X5D_PROFILE
 from .x9b import X9B_PROFILE
 from .x9c import X9C_PROFILE
+from .x13 import X13_PROFILE
 from .x15 import X15_PROFILE
+from .x17 import X17_PROFILE
 from .x24 import X24_PROFILE
 from .x44 import X44_PROFILE
 
 PROFILES: Mapping[int, tuple[DeviceProfile, Mapping[str, ProfileExceptions]]] = {
+    0x13: (X13_PROFILE, X13_EXCEPTIONS),
     0x15: (X15_PROFILE, X15_EXCEPTIONS),
+    0x17: (X17_PROFILE, X17_EXCEPTIONS),
     0x24: (X24_PROFILE, X24_EXCEPTIONS),
     0x3D: (X3D_PROFILE, X3D_EXCEPTIONS),
     0x44: (X44_PROFILE, X44_EXCEPTIONS),
@@ -155,11 +163,13 @@ __all__ = [
     "ButtonField",
     "Calculation",
     "ClimateField",
+    "CoverField",
     "DeviceProfile",
     "EqualCondition",
     "FanField",
     "Field",
     "FieldChanges",
+    "LightField",
     "LockField",
     "NotCondition",
     "NumberField",
