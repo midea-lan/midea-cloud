@@ -1,3 +1,6 @@
+# Copyright 2021 George Zhao and contributors
+# SPDX-License-Identifier: MIT
+
 """Midea Cloud request signing and encryption."""
 
 import hmac
@@ -73,6 +76,10 @@ class CloudSecurity:
     def aes_decrypt(self, data: bytes) -> str:
         """Decrypt with the session key."""
         return self._decrypt(data, self._session_key(), self._aes_iv)
+
+    def aes_encrypt(self, data: bytes) -> bytes:
+        """Encrypt with the session key."""
+        return self._encrypt(data, self._session_key(), self._aes_iv)
 
     def aes_encrypt_with_fixed_key(self, data: bytes) -> bytes:
         """Encrypt with the cloud fixed key."""

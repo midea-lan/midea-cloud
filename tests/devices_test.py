@@ -1,3 +1,6 @@
+# Copyright 2021 George Zhao and contributors
+# SPDX-License-Identifier: MIT
+
 """Midea cloud device tests."""
 
 from dataclasses import replace
@@ -196,4 +199,4 @@ async def test_get_cloud_device(meiju: MeijuCloud) -> None:
 
     assert isinstance(device, MideaCloudDevice)
     assert [climate.key for climate in device.profile.climates] == ["thermostat"]
-    assert get_cloud_device(meiju, replace(APPLIANCE, appliance_type=0xA1)) is None
+    assert get_cloud_device(meiju, replace(APPLIANCE, appliance_type=0x45)) is None

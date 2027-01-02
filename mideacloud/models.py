@@ -1,3 +1,6 @@
+# Copyright 2021 George Zhao and contributors
+# SPDX-License-Identifier: MIT
+
 """Midea Cloud models."""
 
 from dataclasses import dataclass
@@ -18,3 +21,4 @@ class MideaCloudAppliance:
     smart_product_id: str | None
     category: str | None
     online: bool
+    home_id: str | None = None

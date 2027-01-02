@@ -1,3 +1,6 @@
+# Copyright 2021 George Zhao and contributors
+# SPDX-License-Identifier: MIT
+
 """Default profile of the 0xCA appliance."""
 
 from mideacloud.profiles.model import (

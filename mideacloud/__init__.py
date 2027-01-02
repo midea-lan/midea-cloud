@@ -1,3 +1,6 @@
+# Copyright 2021 George Zhao and contributors
+# SPDX-License-Identifier: MIT
+
 """Midea Cloud library."""
 
 from .cloud import MeijuCloud, MideaCloud, MSmartHomeCloud, get_midea_cloud

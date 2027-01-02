@@ -1,3 +1,6 @@
+# Copyright 2021 George Zhao and contributors
+# SPDX-License-Identifier: MIT
+
 """Midea Cloud exceptions."""
 
 # Maps a Midea cloud error code to a stable slug callers can translate. The wire
