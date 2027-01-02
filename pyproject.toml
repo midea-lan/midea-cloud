@@ -16,7 +16,7 @@ classifiers = [
 ]
 dependencies = [
 "aiohttp>=3.14.5",
-"pycryptodome>=3.24.1,<5",
+"pycryptodome>=4.8.1,<5",
 ]
 
 [project.urls]
