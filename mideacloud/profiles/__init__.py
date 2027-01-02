@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from mideacloud.models import MideaCloudAppliance
 
+from .a1 import A1_PROFILE
 from .ac import AC_PROFILE
 from .air_conditioner_exceptions import AC_EXCEPTIONS
 from .air_purifier_exceptions import FC_EXCEPTIONS
@@ -16,6 +17,7 @@ from .b7 import B7_PROFILE
 from .bc import BC_PROFILE
 from .bf import BF_PROFILE
 from .blender_exceptions import F1_EXCEPTIONS
+from .c1 import C1_PROFILE
 from .c2 import C2_PROFILE
 from .c3 import C3_PROFILE
 from .ca import CA_PROFILE
@@ -25,10 +27,12 @@ from .ce import CE_PROFILE
 from .central_heating_exceptions import CF_EXCEPTIONS
 from .cf import CF_PROFILE
 from .clothes_dryer_exceptions import DC_EXCEPTIONS
+from .combi_boiler_exceptions import C1_EXCEPTIONS
 from .d9 import D9_PROFILE
 from .da import DA_PROFILE
 from .db import DB_PROFILE
 from .dc import DC_PROFILE
+from .dehumidifier_exceptions import A1_EXCEPTIONS
 from .dishwasher_exceptions import E1_EXCEPTIONS
 from .disinfection_cabinet_exceptions import B3_EXCEPTIONS
 from .ducted_controller_exceptions import CC_EXCEPTIONS
@@ -46,6 +50,7 @@ from .fa import FA_PROFILE
 from .fan_exceptions import FA_EXCEPTIONS
 from .fb import FB_PROFILE
 from .fc import FC_PROFILE
+from .fd import FD_PROFILE
 from .fresh_air_system_exceptions import CE_EXCEPTIONS
 from .front_load_washer_exceptions import DB_EXCEPTIONS
 from .gas_stove_exceptions import B7_EXCEPTIONS
@@ -54,9 +59,12 @@ from .health_kettle_exceptions import X15_EXCEPTIONS
 from .heat_pump_exceptions import C3_EXCEPTIONS
 from .heat_pump_water_heater_exceptions import CD_EXCEPTIONS
 from .heater_exceptions import FB_EXCEPTIONS
+from .humidifier_exceptions import FD_EXCEPTIONS
 from .ice_maker_exceptions import X5D_EXCEPTIONS
 from .induction_cooker_exceptions import E7_EXCEPTIONS
 from .integrated_stove_exceptions import X9C_EXCEPTIONS
+from .laundry_rack_exceptions import X17_EXCEPTIONS
+from .light_exceptions import X13_EXCEPTIONS
 from .microwave_oven_exceptions import B0_EXCEPTIONS
 from .microwave_steam_oven_exceptions import BF_EXCEPTIONS
 from .model import (
@@ -64,11 +72,14 @@ from .model import (
     ButtonField,
     Calculation,
     ClimateField,
+    CoverField,
     DeviceProfile,
     EqualCondition,
     FanField,
     Field,
     FieldChanges,
+    HumidifierField,
+    LightField,
     LockField,
     NotCondition,
     NumberField,
@@ -77,6 +88,7 @@ from .model import (
     SensorField,
     SpeedRange,
     SwitchField,
+    WaterHeaterField,
     apply_exceptions,
     select_profile,
 )
@@ -96,18 +108,23 @@ from .x3d import X3D_PROFILE
 from .x5d import X5D_PROFILE
 from .x9b import X9B_PROFILE
 from .x9c import X9C_PROFILE
+from .x13 import X13_PROFILE
 from .x15 import X15_PROFILE
+from .x17 import X17_PROFILE
 from .x24 import X24_PROFILE
 from .x44 import X44_PROFILE
 
 PROFILES: Mapping[int, tuple[DeviceProfile, Mapping[str, ProfileExceptions]]] = {
+    0x13: (X13_PROFILE, X13_EXCEPTIONS),
     0x15: (X15_PROFILE, X15_EXCEPTIONS),
+    0x17: (X17_PROFILE, X17_EXCEPTIONS),
     0x24: (X24_PROFILE, X24_EXCEPTIONS),
     0x3D: (X3D_PROFILE, X3D_EXCEPTIONS),
     0x44: (X44_PROFILE, X44_EXCEPTIONS),
     0x5D: (X5D_PROFILE, X5D_EXCEPTIONS),
     0x9B: (X9B_PROFILE, X9B_EXCEPTIONS),
     0x9C: (X9C_PROFILE, X9C_EXCEPTIONS),
+    0xA1: (A1_PROFILE, A1_EXCEPTIONS),
     0xAC: (AC_PROFILE, AC_EXCEPTIONS),
     0xB0: (B0_PROFILE, B0_EXCEPTIONS),
     0xB2: (B2_PROFILE, B2_EXCEPTIONS),
@@ -116,6 +133,7 @@ PROFILES: Mapping[int, tuple[DeviceProfile, Mapping[str, ProfileExceptions]]] = 
     0xB7: (B7_PROFILE, B7_EXCEPTIONS),
     0xBC: (BC_PROFILE, BC_EXCEPTIONS),
     0xBF: (BF_PROFILE, BF_EXCEPTIONS),
+    0xC1: (C1_PROFILE, C1_EXCEPTIONS),
     0xC2: (C2_PROFILE, C2_EXCEPTIONS),
     0xC3: (C3_PROFILE, C3_EXCEPTIONS),
     0xCA: (CA_PROFILE, CA_EXCEPTIONS),
@@ -138,6 +156,7 @@ PROFILES: Mapping[int, tuple[DeviceProfile, Mapping[str, ProfileExceptions]]] = 
     0xFA: (FA_PROFILE, FA_EXCEPTIONS),
     0xFB: (FB_PROFILE, FB_EXCEPTIONS),
     0xFC: (FC_PROFILE, FC_EXCEPTIONS),
+    0xFD: (FD_PROFILE, FD_EXCEPTIONS),
 }
 
 
@@ -155,11 +174,14 @@ __all__ = [
     "ButtonField",
     "Calculation",
     "ClimateField",
+    "CoverField",
     "DeviceProfile",
     "EqualCondition",
     "FanField",
     "Field",
     "FieldChanges",
+    "HumidifierField",
+    "LightField",
     "LockField",
     "NotCondition",
     "NumberField",
@@ -168,6 +190,7 @@ __all__ = [
     "SensorField",
     "SpeedRange",
     "SwitchField",
+    "WaterHeaterField",
     "apply_exceptions",
     "get_profile",
     "select_profile",
